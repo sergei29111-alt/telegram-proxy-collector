@@ -1,0 +1,14 @@
+# Запуск на зарубежном VPS: DOMAIN=relay.example.com RELAY_SECRET=... docker compose up -d
+services:
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    environment: ["DOMAIN=${DOMAIN:?}", "RELAY_SECRET=${RELAY_SECRET:?}"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    # Логи доступа не пишем: в путях запросов токен бота.
+    logging: { driver: json-file, options: { max-size: "1m", max-file: "1" } }
+volumes: { caddy_data: {}, caddy_config: {} }

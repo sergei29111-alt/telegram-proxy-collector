@@ -1,0 +1,11 @@
+# Ретранслятор Bot API на зарубежном VPS (нужен, только если сервер в РФ не достаёт до api.telegram.org).
+# Переменные: DOMAIN (например relay.example.com) и RELAY_SECRET (длинная случайная строка).
+# На основном сервере в .env: TELEGRAM_API_ROOT=https://<DOMAIN>/<RELAY_SECRET>
+{$DOMAIN} {
+	handle_path /{$RELAY_SECRET}/* {
+		reverse_proxy https://api.telegram.org {
+			header_up Host api.telegram.org
+		}
+	}
+	respond 404
+}
