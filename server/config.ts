@@ -27,6 +27,10 @@ const ConfigSchema = z
     TELEGRAM_API_ROOT: optional(z.url({ error: 'TELEGRAM_API_ROOT: нужен полный адрес' }))
       .default('https://api.telegram.org')
       .transform((v) => v.replace(/\/+$/, '')),
+    // HTTP-прокси для запросов бота, если сервер не достаёт до Telegram напрямую.
+    TELEGRAM_PROXY: optional(
+      z.url({ error: 'TELEGRAM_PROXY: нужен адрес вида http://127.0.0.1:8118' }),
+    ),
     GROUP_CHAT_ID: optional(telegramId('GROUP_CHAT_ID')),
     OWNER_TG_ID: telegramId('OWNER_TG_ID'),
     LOG_LEVEL: optional(z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace'])).default(

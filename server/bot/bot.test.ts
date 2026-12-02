@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Bot } from 'grammy';
 import type { Update } from 'grammy/types';
@@ -19,7 +21,10 @@ describe('бот', () => {
   it('на /start отвечает «Бот работает»', async () => {
     expect(startReply()).toBe('Бот работает');
 
-    const bot = createBot({ BOT_TOKEN: '1:x', TELEGRAM_API_ROOT: 'https://relay.example' }, log);
+    const bot = createBot(
+      { BOT_TOKEN: '1:x', TELEGRAM_API_ROOT: 'https://relay.example', TELEGRAM_PROXY: undefined },
+      log,
+    );
     bot.botInfo = botInfo;
     const calls: { method: string; payload: Record<string, unknown> }[] = [];
     bot.api.config.use(async (_prev, method, payload) => {
@@ -43,5 +48,37 @@ describe('бот', () => {
     expect(calls).toEqual([
       { method: 'sendMessage', payload: { chat_id: 42, text: 'Бот работает' } },
     ]);
+  });
+
+  it('с TELEGRAM_PROXY ходит в Telegram через прокси', async () => {
+    let seen: (target: string) => void = () => {};
+    const connected = new Promise<string>((r) => {
+      seen = r;
+    });
+    const proxy = createServer();
+    proxy.on('connect', (req, socket) => {
+      seen(String(req.url));
+      socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+    });
+    await new Promise<void>((r) => proxy.listen(0, '127.0.0.1', r));
+    const { port } = proxy.address() as AddressInfo;
+
+    const bot = createBot(
+      {
+        BOT_TOKEN: '1:x',
+        TELEGRAM_API_ROOT: 'https://api.telegram.org',
+        TELEGRAM_PROXY: `http://127.0.0.1:${port}`,
+      },
+      log,
+    );
+    // auto-retry повторяет сетевые ошибки, поэтому запрос останавливаем сами.
+    const abort = new AbortController();
+    const request = bot.api.getMe(abort.signal as never).catch(() => {});
+    const target = await connected;
+    abort.abort();
+    await request;
+    proxy.close();
+
+    expect(target).toBe('api.telegram.org:443');
   });
 });

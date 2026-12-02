@@ -41,10 +41,11 @@ mkdir -p data backups && sudo chown 1000:1000 data backups   # контейне�
 
 # Настройки
 cp .env.example .env && chmod 600 .env
-nano .env   # NODE_ENV=production, DOMAIN, PUBLIC_URL, BOT_TOKEN, BOT_USERNAME, GROUP_CHAT_ID, OWNER_TG_ID
+nano .env   # NODE_ENV=production, DOMAIN, PUBLIC_URL, BOT_TOKEN, BOT_USERNAME, GROUP_CHAT_ID, OWNER_TG_ID,
+            # COMPOSE_FILE=deploy/docker-compose.yml (или вариант с прокси, см. ниже)
 
 # Запуск
-docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
+docker compose --env-file .env up -d --build
 ```
 
 Проверка: `https://board.<домен>/healthz` отвечает `{"ok":true}`, сертификат валидный, бот отвечает на `/start`. Контейнеры поднимаются сами после перезагрузки сервера (`restart: unless-stopped`).
@@ -53,7 +54,7 @@ docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
 
 ```bash
 ./deploy/update.sh                                         # git pull + пересборка + проверка /healthz
-docker compose -f deploy/docker-compose.yml logs app --tail 100
+docker compose --env-file .env logs app --tail 100
 ```
 
 ## Связь с Telegram (задача 0.7)
@@ -66,6 +67,7 @@ curl -sS -m 10 -o /dev/null -w '%{http_code} %{time_total}s\n' "https://api.tele
 ```
 
 - Стабильно `200` быстрее 2 секунд — работаем напрямую, `TELEGRAM_API_ROOT` не задаём.
-- Нет — нужен ретранслятор: маленький VPS за рубежом (`deploy/relay/`). На нём `DOMAIN=relay.<домен> RELAY_SECRET=<длинная случайная строка> docker compose up -d`, а в `.env` основного сервера `TELEGRAM_API_ROOT=https://relay.<домен>/<RELAY_SECRET>`. Через ретранслятор идут только запросы бота, база остаётся в России.
+- Нет, но на сервере уже есть локальный HTTP-прокси с выходом за рубеж — бот ходит через него: в `.env` `TELEGRAM_PROXY=http://127.0.0.1:8118` и `COMPOSE_FILE=deploy/docker-compose.yml:deploy/docker-compose.hostnet.yml` (контейнеры в сети хоста, чтобы видеть его localhost; открыть в файрволе 80 и 443).
+- Нет и прокси нет — нужен ретранслятор: маленький VPS за рубежом (`deploy/relay/`). На нём `DOMAIN=relay.<домен> RELAY_SECRET=<длинная случайная строка> docker compose up -d`, а в `.env` основного сервера `TELEGRAM_API_ROOT=https://relay.<домен>/<RELAY_SECRET>`. Через ретранслятор идут только запросы бота, база остаётся в России.
 
 **Результат проверки:** пока не проводилась.

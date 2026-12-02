@@ -1,14 +1,26 @@
 import { autoRetry } from '@grammyjs/auto-retry';
 import type { FastifyBaseLogger } from 'fastify';
 import { Bot, GrammyError, HttpError } from 'grammy';
+import { HttpsProxyAgent } from 'https-proxy-agent';
 import type { Config } from '../config.js';
 import { startReply } from './texts.js';
 
 export function createBot(
-  config: Pick<Config, 'BOT_TOKEN' | 'TELEGRAM_API_ROOT'>,
+  config: Pick<Config, 'BOT_TOKEN' | 'TELEGRAM_API_ROOT' | 'TELEGRAM_PROXY'>,
   log: FastifyBaseLogger,
 ): Bot {
-  const bot = new Bot(config.BOT_TOKEN, { client: { apiRoot: config.TELEGRAM_API_ROOT } });
+  const bot = new Bot(config.BOT_TOKEN, {
+    client: {
+      apiRoot: config.TELEGRAM_API_ROOT,
+      // grammY на Node ходит через node-fetch, ему можно передать agent.
+      ...(config.TELEGRAM_PROXY && {
+        baseFetchConfig: {
+          agent: new HttpsProxyAgent(config.TELEGRAM_PROXY),
+          compress: true,
+        } as never,
+      }),
+    },
+  });
 
   bot.api.config.use(autoRetry({ maxRetryAttempts: 3, maxDelaySeconds: 60 }));
 

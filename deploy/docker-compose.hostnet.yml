@@ -1,0 +1,13 @@
+# Дополнение для сервера, где до Telegram можно достучаться только через локальный прокси
+# (например, 127.0.0.1:8118). Контейнеры работают в сети хоста и видят его localhost.
+# Включается строкой в .env:
+#   COMPOSE_FILE=deploy/docker-compose.yml:deploy/docker-compose.hostnet.yml
+#   TELEGRAM_PROXY=http://127.0.0.1:8118
+services:
+  app:
+    network_mode: host
+    environment: ["HOST=127.0.0.1"]
+  caddy:
+    network_mode: host
+    ports: !reset []
+    environment: ["UPSTREAM=127.0.0.1:3000"]
