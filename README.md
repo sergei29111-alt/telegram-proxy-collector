@@ -1,0 +1,71 @@
+# Доска задач команды
+
+Канбан-доска для команды селлера WB/Ozon: одна страница в браузере и в Telegram Mini App, плюс бот в супергруппе команды. План и решения — в [docs/PLAN.md](docs/PLAN.md), правила разработки — в [CLAUDE.md](CLAUDE.md).
+
+Сейчас готов этап 0: сервер-заглушка, страница-заглушка, бот отвечает на `/start`.
+
+## Локальный запуск
+
+Нужен Node.js 26 LTS (подойдёт 24 LTS).
+
+```bash
+npm ci
+cp .env.example .env   # заполнить BOT_TOKEN, BOT_USERNAME, OWNER_TG_ID (лучше токен тестового бота)
+npm run dev            # сервер на :3000, фронт на http://localhost:5173
+```
+
+Проверки: `npm run lint && npm test && npm run build`. Собранное приложение: `npm start`.
+
+Без обязательных переменных сервер не стартует и перечисляет, каких не хватает.
+
+## Развёртывание
+
+### Что делает владелец
+
+1. **Сервер (задача 0.1).** VPS в России: 1 vCPU, 2 ГБ RAM, 20–30 ГБ NVMe, Ubuntu 24.04, публичный IPv4. Включить бэкапы у провайдера. Вход по SSH только по ключу, открыты порты 22, 80 и 443.
+2. **Домен.** A-запись `board.<домен>` → IP сервера. Проверка: `ping board.<домен>` показывает IP сервера.
+3. **Бот (задача 0.2).** В @BotFather: `/newbot` → получить токен; `/setprivacy` → Disable (чтобы бот понимал `/задача` и `#задача`); добавить бота в группу команды; затем `/setjoingroups` → Disable, чтобы его нельзя было добавить в чужие группы.
+4. **ID.** Свой Telegram ID и ID группы (вида `-100…`) можно узнать у @userinfobot или @getidsbot (переслать сообщение из группы).
+
+Токен никому не пересылать, он хранится только в `.env` на сервере.
+
+### Первая установка на сервере
+
+```bash
+# Docker
+curl -fsSL https://get.docker.com | sh
+
+# Код
+git clone -b <ветка> https://github.com/<владелец>/<репозиторий>.git board && cd board
+mkdir -p data backups && sudo chown 1000:1000 data backups   # контейнер работает от пользователя node (uid 1000)
+
+# Настройки
+cp .env.example .env && chmod 600 .env
+nano .env   # NODE_ENV=production, DOMAIN, PUBLIC_URL, BOT_TOKEN, BOT_USERNAME, GROUP_CHAT_ID, OWNER_TG_ID
+
+# Запуск
+docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
+```
+
+Проверка: `https://board.<домен>/healthz` отвечает `{"ok":true}`, сертификат валидный, бот отвечает на `/start`. Контейнеры поднимаются сами после перезагрузки сервера (`restart: unless-stopped`).
+
+### Обновление и логи
+
+```bash
+./deploy/update.sh                                         # git pull + пересборка + проверка /healthz
+docker compose -f deploy/docker-compose.yml logs app --tail 100
+```
+
+## Связь с Telegram (задача 0.7)
+
+Telegram в России работает с перебоями, поэтому связь сервера с Bot API проверяется отдельно.
+
+```bash
+# на сервере, три раза в разное время дня
+curl -sS -m 10 -o /dev/null -w '%{http_code} %{time_total}s\n' "https://api.telegram.org/bot$(grep ^BOT_TOKEN= .env | cut -d= -f2)/getMe"
+```
+
+- Стабильно `200` быстрее 2 секунд — работаем напрямую, `TELEGRAM_API_ROOT` не задаём.
+- Нет — нужен ретранслятор: маленький VPS за рубежом (`deploy/relay/`). На нём `DOMAIN=relay.<домен> RELAY_SECRET=<длинная случайная строка> docker compose up -d`, а в `.env` основного сервера `TELEGRAM_API_ROOT=https://relay.<домен>/<RELAY_SECRET>`. Через ретранслятор идут только запросы бота, база остаётся в России.
+
+**Результат проверки:** пока не проводилась.

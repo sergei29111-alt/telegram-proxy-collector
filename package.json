@@ -1,0 +1,39 @@
+{
+  "name": "team-board",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Доска задач команды: веб, Telegram Mini App и бот",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c blue,magenta \"tsx watch server/index.ts\" \"vite --config web/vite.config.ts\"",
+    "build": "vite build --config web/vite.config.ts && tsc -p tsconfig.build.json",
+    "start": "node dist/server/index.js",
+    "test": "vitest run",
+    "lint": "biome check . && tsc --noEmit && tsc --noEmit -p web",
+    "format": "biome check --write ."
+  },
+  "dependencies": {
+    "@fastify/static": "11.0.0",
+    "@grammyjs/auto-retry": "2.0.2",
+    "fastify": "5.12.8",
+    "grammy": "1.48.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "concurrently": "10.1.0",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}
