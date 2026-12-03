@@ -15,6 +15,8 @@ export function createBot(
   const bot = new Bot(config.BOT_TOKEN, {
     client: {
       apiRoot: config.TELEGRAM_API_ROOT,
+      // Через прокси запрос может зависнуть. Больше 30 секунд long polling, но не 500 по умолчанию.
+      timeoutSeconds: 75,
       // grammY на Node ходит через node-fetch, ему можно передать agent.
       ...(config.TELEGRAM_PROXY && {
         baseFetchConfig: {

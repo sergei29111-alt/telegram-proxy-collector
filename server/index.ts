@@ -1,6 +1,7 @@
 import { buildApp } from './app.js';
 import { loadConfigOrExit, openContext } from './bootstrap.js';
 import { createBot } from './bot/bot.js';
+import { runPolling } from './bot/polling.js';
 import { startScheduler } from './jobs/scheduler.js';
 
 const config = loadConfigOrExit();
@@ -26,24 +27,13 @@ const crons = startScheduler({
 
 let stopping = false;
 
-// Long polling в том же процессе. Ошибка запуска (например, нет связи с Telegram)
-// не роняет сайт: она пишется в лог, а grammY сам повторяет запросы.
-// В логе только хост: путь ретранслятора — секрет.
+// Long polling в том же процессе. Ошибка связи с Telegram не роняет сайт: бот перезапускается
+// сам. В логе только хост: путь ретранслятора — секрет.
 const apiHost = new URL(config.TELEGRAM_API_ROOT).host;
 app.log.info({ apiHost }, 'бот: подключение к Telegram');
-bot
-  .start({
-    drop_pending_updates: false,
-    allowed_updates: ['message', 'callback_query'],
-    onStart: (me) => app.log.info({ bot: me.username, apiHost }, 'бот запущен'),
-  })
-  .catch((err: unknown) => {
-    if (stopping) return;
-    app.log.error(
-      { message: err instanceof Error ? err.message : String(err) },
-      'бот остановлен с ошибкой',
-    );
-  });
+const polling = runPolling(bot, app.log, {
+  start: { drop_pending_updates: false, allowed_updates: ['message', 'callback_query'] },
+});
 
 async function shutdown(signal: string) {
   if (stopping) return;
@@ -54,7 +44,7 @@ async function shutdown(signal: string) {
   for (const c of crons) c.stop();
   // Сначала бот: он подтверждает последний апдейт и прекращает getUpdates,
   // поэтому новый контейнер не получает 409 Conflict.
-  await bot.stop().catch(() => {});
+  await polling.stop();
   await app.close();
   ctx.sqlite.close();
   process.exit(0);
