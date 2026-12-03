@@ -70,4 +70,4 @@ curl -sS -m 10 -o /dev/null -w '%{http_code} %{time_total}s\n' "https://api.tele
 - Нет, но на сервере уже есть локальный HTTP-прокси с выходом за рубеж — бот ходит через него: в `.env` `TELEGRAM_PROXY=http://127.0.0.1:8118` и `COMPOSE_FILE=deploy/docker-compose.yml:deploy/docker-compose.hostnet.yml` (контейнеры в сети хоста, чтобы видеть его localhost; открыть в файрволе 80 и 443).
 - Нет и прокси нет — нужен ретранслятор: маленький VPS за рубежом (`deploy/relay/`). На нём `DOMAIN=relay.<домен> RELAY_SECRET=<длинная случайная строка> docker compose up -d`, а в `.env` основного сервера `TELEGRAM_API_ROOT=https://relay.<домен>/<RELAY_SECRET>`. Через ретранслятор идут только запросы бота, база остаётся в России.
 
-**Результат проверки:** пока не проводилась.
+**Результат проверки (03.12.2026):** сервер в России, напрямую `api.telegram.org` не отвечает (таймаут 10 с). Через локальный HTTP-прокси сервера `127.0.0.1:8118` — ответ за 0,17–0,18 с, стабильно. Бот работает через `TELEGRAM_PROXY` в варианте `docker-compose.hostnet.yml`. Доска: https://135-106-196-159.sslip.io (сертификат Let's Encrypt). Осталось: сутки стабильной работы бота.
