@@ -5,6 +5,7 @@ import { openDb, runMigrations } from './db/client.js';
 import { members } from './db/schema.js';
 import { seed } from './db/seed.js';
 
+export const TEST_BOT_TOKEN = '123456:test-token';
 export const OWNER = 100;
 export const ALICE = 201; // участник
 export const BOB = 202; // участник
@@ -19,6 +20,7 @@ export function testContext(opts: { now?: () => Date } = {}): AppContext {
     {
       NODE_ENV: 'test',
       LOG_LEVEL: 'info',
+      BOT_TOKEN: TEST_BOT_TOKEN,
       BOT_USERNAME: 'team_board_bot',
       OWNER_TG_ID: String(OWNER),
       GROUP_CHAT_ID: '-1001234567890',

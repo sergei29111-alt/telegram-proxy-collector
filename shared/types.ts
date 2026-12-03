@@ -187,3 +187,8 @@ export type ErrorCode =
 export interface ApiErrorBody {
   error: { code: ErrorCode; message: string; tgUserId?: number };
 }
+
+export interface WebAppLoginResponse {
+  token: string;
+  me: Me;
+}

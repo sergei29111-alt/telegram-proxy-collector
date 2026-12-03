@@ -21,3 +21,13 @@ export function loginLinks(botUsername: string, loginId: string) {
     httpsUrl: `https://t.me/${botUsername}?start=${start}`,
   };
 }
+
+/** Прямая ссылка на Mini App: из группы открывает доску в текущем чате. */
+export function boardLink(botUsername: string): string {
+  return `https://t.me/${botUsername}?startapp`;
+}
+
+/** Прямая ссылка на карточку задачи в Mini App. */
+export function taskAppLink(botUsername: string, taskId: number): string {
+  return `https://t.me/${botUsername}?startapp=task_${taskId}`;
+}

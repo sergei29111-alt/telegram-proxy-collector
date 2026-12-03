@@ -15,6 +15,8 @@ export interface PollingOptionsExt {
   restartDelayMs?: number;
   checkEveryMs?: number;
   start?: PollingOptions;
+  /** Вызывается после каждого успешного запуска бота. */
+  onStart?: () => void;
 }
 
 export interface Polling {
@@ -45,6 +47,7 @@ export function runPolling(bot: Bot, log: Log, opts: PollingOptionsExt = {}): Po
           onStart: (me) => {
             lastOk = Date.now();
             log.info({ bot: me.username }, 'бот запущен');
+            opts.onStart?.();
           },
         });
         if (!stopping) log.warn({}, 'бот остановился, перезапуск');

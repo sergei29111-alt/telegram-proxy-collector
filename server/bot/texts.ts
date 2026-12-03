@@ -30,3 +30,18 @@ export function loginResultText(
       return 'Ссылка для входа устарела. Нажмите «Войти через Telegram» на сайте ещё раз.';
   }
 }
+
+/** Приветствие после включения уведомлений в Mini App (проверка, что бот может писать в личку). */
+export function dmWelcomeText(): string {
+  return [
+    'Уведомления включены.',
+    '',
+    'Сюда придут задачи, которые вам назначили, возвраты с проверки и напоминания о сроках. Что присылать, можно выбрать в настройках доски.',
+  ].join('\n');
+}
+
+export function boardButtonText(): string {
+  return 'Доска задач команды';
+}
+
+export const OPEN_BOARD_BUTTON = 'Открыть доску';

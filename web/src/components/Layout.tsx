@@ -4,6 +4,8 @@ import { Link, useLocation } from 'wouter';
 import type { Me } from '../../../shared/types';
 import { api } from '../api/client';
 import { keys } from '../api/hooks';
+import { isMiniApp, useTelegramBack } from '../tg';
+import { NotifyBanner } from './NotifyBanner';
 
 export function Layout({
   me,
@@ -15,7 +17,9 @@ export function Layout({
   extra?: ReactNode;
 }) {
   const qc = useQueryClient();
-  const [location] = useLocation();
+  const [location, navigate] = useLocation();
+  // Архив и настройки: «Назад» возвращает на доску. Карточка закрывается сама.
+  useTelegramBack(location === '/archive' || location === '/settings', () => navigate('/'));
   const logout = async () => {
     await api('/api/auth/logout', 'POST').catch(() => {});
     qc.clear();
@@ -37,11 +41,14 @@ export function Layout({
           {nav('/', 'Доска')}
           {nav('/archive', 'Архив')}
           {nav('/settings', 'Настройки')}
-          <button type="button" className="nav-link" onClick={logout} title={me.displayName}>
-            Выйти
-          </button>
+          {!isMiniApp && (
+            <button type="button" className="nav-link" onClick={logout} title={me.displayName}>
+              Выйти
+            </button>
+          )}
         </nav>
       </header>
+      {!me.canDm && <NotifyBanner me={me} />}
       {children}
     </>
   );

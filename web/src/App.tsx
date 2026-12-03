@@ -1,22 +1,49 @@
-import { Route, Switch } from 'wouter';
+import { useEffect } from 'react';
+import { Route, Switch, useLocation } from 'wouter';
 import type { Me } from '../../shared/types';
+import { ApiFailure } from './api/client';
 import { useBoard, useMe, useVersionPolling } from './api/hooks';
 import { Archive } from './pages/Archive';
 import { Board } from './pages/Board';
 import { Login } from './pages/Login';
+import { NoAccess } from './pages/NoAccess';
 import { Settings } from './pages/Settings';
+import { isMiniApp, startTaskId } from './tg';
+
+// Ссылка t.me/<бот>?startapp=task_<id> открывает карточку один раз, при запуске.
+let startHandled = false;
 
 export function App() {
   const me = useMe();
   if (me.isLoading) return <Splash text="Загружаем…" />;
-  if (me.isError) return <Splash text="Сервер не отвечает. Обновите страницу через минуту." />;
+  if (me.isError) {
+    const e = me.error;
+    if (
+      e instanceof ApiFailure &&
+      e.code === 'NO_ACCESS' &&
+      typeof e.details.tgUserId === 'number'
+    ) {
+      return <NoAccess tgUserId={e.details.tgUserId} />;
+    }
+    if (isMiniApp && e instanceof ApiFailure && e.status === 401) {
+      return <Splash text="Не удалось войти из Telegram. Закройте доску и откройте снова." />;
+    }
+    return <Splash text="Сервер не отвечает. Обновите страницу через минуту." />;
+  }
   if (!me.data) return <Login />;
   return <SignedIn me={me.data} />;
 }
 
 function SignedIn({ me }: { me: Me }) {
   const board = useBoard();
+  const [, navigate] = useLocation();
   useVersionPolling();
+  useEffect(() => {
+    if (startHandled) return;
+    startHandled = true;
+    const id = startTaskId();
+    if (id) navigate(`/t/${id}`, { replace: true });
+  }, [navigate]);
   if (!board.data) {
     return (
       <Splash

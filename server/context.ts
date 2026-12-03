@@ -5,8 +5,19 @@ import { BoardVersion } from './services/version.js';
 
 export type AppConfig = Pick<
   Config,
-  'NODE_ENV' | 'LOG_LEVEL' | 'BOT_USERNAME' | 'OWNER_TG_ID' | 'GROUP_CHAT_ID' | 'PUBLIC_URL'
+  | 'NODE_ENV'
+  | 'LOG_LEVEL'
+  | 'BOT_TOKEN'
+  | 'BOT_USERNAME'
+  | 'OWNER_TG_ID'
+  | 'GROUP_CHAT_ID'
+  | 'PUBLIC_URL'
 >;
+
+/** Отправка сообщений ботом. Подключается после создания бота; в тестах — подделка. */
+export interface TelegramSender {
+  sendMessage: (chatId: number, text: string, other?: object) => Promise<unknown>;
+}
 
 export interface AppContext {
   db: Db;
@@ -14,6 +25,7 @@ export interface AppContext {
   config: AppConfig;
   version: BoardVersion;
   now: () => Date;
+  telegram?: TelegramSender;
 }
 
 export function createContext(

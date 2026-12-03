@@ -12,6 +12,7 @@ import {
 } from '../../../shared/types';
 import { ApiFailure } from '../api/client';
 import { taskApi, useTaskAction, useTaskDetails } from '../api/hooks';
+import { useTelegramBack } from '../tg';
 import { Avatar, colorVar, Due, Tag, Urgent, useLookup } from './bits';
 import { TaskForm } from './TaskForm';
 import { ReasonDialog, useMove } from './useMove';
@@ -38,6 +39,7 @@ export function TaskSheet({
   onClose: () => void;
 }) {
   const details = useTaskDetails(id);
+  useTelegramBack(true, onClose);
   const members = useLookup(board.members);
   const directions = useLookup(board.directions);
   const { move, dialog } = useMove(me);

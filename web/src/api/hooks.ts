@@ -15,6 +15,7 @@ import type {
   Task,
   TaskDetails,
 } from '../../../shared/types';
+import { isMiniApp } from '../tg';
 import { useToast } from '../toast';
 import { ApiFailure, api, errorText } from './client';
 
@@ -35,7 +36,8 @@ export function useMe() {
       try {
         return await api<Me>('/api/me');
       } catch (e) {
-        if (e instanceof ApiFailure && e.status === 401) return null;
+        // В браузере 401 — экран входа. В Mini App вход автоматический, 401 — ошибка.
+        if (e instanceof ApiFailure && e.status === 401 && !isMiniApp) return null;
         throw e;
       }
     },
@@ -68,7 +70,8 @@ export function useVersionPolling() {
           await qc.invalidateQueries({ queryKey: keys.requests });
         }
       } catch (e) {
-        if (e instanceof ApiFailure && e.status === 401) qc.setQueryData(keys.me, null);
+        if (e instanceof ApiFailure && e.status === 401 && !isMiniApp)
+          qc.setQueryData(keys.me, null);
       }
     };
     const timer = setInterval(check, 5000);

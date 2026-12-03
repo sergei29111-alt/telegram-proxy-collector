@@ -4,6 +4,7 @@ import { Bot, GrammyError, HttpError } from 'grammy';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import type { Config } from '../config.js';
 import type { AppContext } from '../context.js';
+import { registerBoard } from './board.js';
 import { registerLogin } from './login.js';
 import { startReply } from './texts.js';
 
@@ -29,7 +30,10 @@ export function createBot(
 
   bot.api.config.use(autoRetry({ maxRetryAttempts: 3, maxDelaySeconds: 60 }));
 
-  if (ctx) registerLogin(bot, ctx);
+  if (ctx) {
+    registerLogin(bot, ctx);
+    registerBoard(bot, ctx.config);
+  }
   bot.command('start', (c) => c.reply(startReply()));
 
   // В лог — только тип ошибки и id апдейта, без текстов сообщений.

@@ -1,10 +1,14 @@
 import type { FastifyInstance } from 'fastify';
-import type { BotLoginStart } from '../../shared/types.js';
+import { WebAppLoginInput } from '../../shared/schemas.js';
+import type { BotLoginStart, WebAppLoginResponse } from '../../shared/types.js';
 import { pollLogin, startLogin } from '../auth/bot-login.js';
 import { LR_COOKIE, SID_COOKIE } from '../auth/plugin.js';
 import { deleteSession } from '../auth/sessions.js';
+import { webAppLogin } from '../auth/webapp.js';
 import { loginLinks } from '../bot/links.js';
 import type { AppContext } from '../context.js';
+import { parse } from '../errors.js';
+import { toMe } from './board.js';
 
 export async function authRoutes(app: FastifyInstance, { ctx }: { ctx: AppContext }) {
   const secure = ctx.config.NODE_ENV === 'production';
@@ -44,6 +48,18 @@ export async function authRoutes(app: FastifyInstance, { ctx }: { ctx: AppContex
     }
     return result;
   });
+
+  // Mini App: токен только в ответе, без cookie. Фронт держит его в памяти.
+  app.post(
+    '/api/auth/webapp',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply): Promise<WebAppLoginResponse> => {
+      const { initData } = parse(WebAppLoginInput, req.body);
+      const { token, member } = webAppLogin(ctx, initData, req.headers['user-agent'] ?? null);
+      reply.header('cache-control', 'no-store');
+      return { token, me: toMe(member, ctx.config.BOT_USERNAME) };
+    },
+  );
 
   app.post('/api/auth/logout', async (req, reply) => {
     const token = req.cookies[SID_COOKIE];

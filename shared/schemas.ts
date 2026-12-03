@@ -144,3 +144,8 @@ export const ArchiveQuery = z.object({
   direction: z.coerce.number().int().positive().optional(),
   cursor: z.string().max(100).optional(),
 });
+
+/** Вход в Mini App: строка initData как есть, без разбора на клиенте. */
+export const WebAppLoginInput = z
+  .object({ initData: z.string({ error: 'Нет данных входа' }).min(1).max(8192) })
+  .strict();

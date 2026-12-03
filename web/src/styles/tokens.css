@@ -1,4 +1,5 @@
-/* Токены темы по разделу 9 плана. В Mini App (этап 2) их переопределят переменные --tg-theme-*. */
+/* Токены темы по разделу 9 плана. В Mini App их берём из переменных --tg-theme-*,
+   которые выставляет Telegram; запасные значения — как в браузере. */
 :root {
   color-scheme: light dark;
   --bg: #f4f5f7;
@@ -28,4 +29,32 @@
     --warn: #f0b35a;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
   }
+}
+
+/* Mini App: тема Telegram. Класс .tg и data-scheme ставит web/src/tg.ts. */
+:root.tg {
+  color-scheme: light;
+  --bg: var(--tg-theme-secondary-bg-color, #f4f5f7);
+  --surface: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #ffffff));
+  --text: var(--tg-theme-text-color, #1d2433);
+  --muted: var(--tg-theme-hint-color, #5b6478);
+  --accent: var(--tg-theme-button-color, #1d2433);
+  --accent-text: var(--tg-theme-button-text-color, #ffffff);
+  --link: var(--tg-theme-link-color, #2563eb);
+  --danger: var(--tg-theme-destructive-text-color, #b42318);
+  --warn: #9a5b00;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+:root.tg[data-scheme="dark"] {
+  color-scheme: dark;
+  --bg: var(--tg-theme-secondary-bg-color, #0f1115);
+  --surface: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #1a1d23));
+  --text: var(--tg-theme-text-color, #e6e8ee);
+  --muted: var(--tg-theme-hint-color, #9aa3b5);
+  --accent: var(--tg-theme-button-color, #e6e8ee);
+  --accent-text: var(--tg-theme-button-text-color, #0f1115);
+  --link: var(--tg-theme-link-color, #60a5fa);
+  --danger: var(--tg-theme-destructive-text-color, #f87171);
+  --warn: #f0b35a;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }

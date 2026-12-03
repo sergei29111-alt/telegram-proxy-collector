@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { ApiFailure } from './api/client';
+import { initTelegram } from './tg';
 import { ToastProvider } from './toast';
 import './styles/tokens.css';
 import './styles/board.css';
@@ -18,6 +19,8 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+initTelegram();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Нет элемента #root');

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { BoardResponse, Me, Priority, Task } from '../../../shared/types';
 import { ApiFailure, api, errorText } from '../api/client';
 import { keys } from '../api/hooks';
+import { askConfirm, useClosingConfirmation, useTelegramBack } from '../tg';
 import { useToast } from '../toast';
 import { Modal } from './bits';
 
@@ -34,6 +35,18 @@ export function TaskForm({
   const [priority, setPriority] = useState<Priority>(task?.priority ?? 'normal');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const dirty =
+    title !== (task?.title ?? '') ||
+    description !== (task?.description ?? '') ||
+    dueDate !== (task?.dueDate ?? '') ||
+    assigneeId !== (task ? task.assigneeId : null) ||
+    priority !== (task?.priority ?? 'normal');
+  useTelegramBack(true, () => {
+    if (!dirty) return onClose();
+    void askConfirm('Закрыть без сохранения?').then((ok) => ok && onClose());
+  });
+  useClosingConfirmation(dirty);
 
   const directions = board.directions.filter((d) => !d.archivedAt || d.id === task?.directionId);
   const assignees = board.members.filter(
