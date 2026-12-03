@@ -49,6 +49,8 @@ async function shutdown(signal: string) {
   if (stopping) return;
   stopping = true;
   app.log.info({ signal }, 'остановка');
+  // Если Telegram недоступен, остановка бота может зависнуть — не ждём дольше 15 секунд.
+  setTimeout(() => process.exit(0), 15_000).unref();
   for (const c of crons) c.stop();
   // Сначала бот: он подтверждает последний апдейт и прекращает getUpdates,
   // поэтому новый контейнер не получает 409 Conflict.

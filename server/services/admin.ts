@@ -1,5 +1,5 @@
 // Настройки владельца: направления, участники, запросы доступа.
-import { and, desc, eq, isNull, max, ne } from 'drizzle-orm';
+import { and, desc, eq, max, ne } from 'drizzle-orm';
 import type { z } from 'zod';
 import { makeInitials } from '../../shared/board.js';
 import type {
@@ -217,13 +217,4 @@ export function rejectAccess(ctx: AppContext, actor: MemberRow, id: number): voi
   if (!req) throw notFound('Запрос не найден');
   ctx.db.transaction((tx) => markRequest(tx, id, 'rejected', actor.id, ctx.now()));
   ctx.version.bump();
-}
-
-export function defaultDirectionId(ctx: AppContext): number | null {
-  const d = ctx.db
-    .select()
-    .from(directions)
-    .where(and(eq(directions.isDefault, true), isNull(directions.archivedAt)))
-    .get();
-  return d?.id ?? null;
 }

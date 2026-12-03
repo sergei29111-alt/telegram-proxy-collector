@@ -1,28 +1,52 @@
-import { useEffect, useState } from 'react';
-
-type Health = 'checking' | 'ok' | 'down';
-
-const healthText: Record<Health, string> = {
-  checking: 'Проверяем сервер…',
-  ok: 'Сервер работает',
-  down: 'Сервер не отвечает',
-};
+import { Route, Switch } from 'wouter';
+import type { Me } from '../../shared/types';
+import { useBoard, useMe, useVersionPolling } from './api/hooks';
+import { Archive } from './pages/Archive';
+import { Board } from './pages/Board';
+import { Login } from './pages/Login';
+import { Settings } from './pages/Settings';
 
 export function App() {
-  const [health, setHealth] = useState<Health>('checking');
+  const me = useMe();
+  if (me.isLoading) return <Splash text="Загружаем…" />;
+  if (me.isError) return <Splash text="Сервер не отвечает. Обновите страницу через минуту." />;
+  if (!me.data) return <Login />;
+  return <SignedIn me={me.data} />;
+}
 
-  useEffect(() => {
-    fetch('/healthz')
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((body: { ok?: boolean }) => setHealth(body.ok ? 'ok' : 'down'))
-      .catch(() => setHealth('down'));
-  }, []);
-
+function SignedIn({ me }: { me: Me }) {
+  const board = useBoard();
+  useVersionPolling();
+  if (!board.data) {
+    return (
+      <Splash
+        text={board.isError ? 'Не удалось загрузить доску. Обновите страницу.' : 'Загружаем доску…'}
+      />
+    );
+  }
+  const data = board.data;
   return (
-    <main className="stub">
-      <h1>Доска задач</h1>
-      <p>Здесь скоро будет доска команды.</p>
-      <p className={`status status-${health}`}>{healthText[health]}</p>
+    <Switch>
+      <Route path="/archive">
+        <Archive me={me} board={data} />
+      </Route>
+      <Route path="/settings">
+        <Settings me={me} board={data} />
+      </Route>
+      <Route path="/t/:id">
+        {(params) => <Board me={me} board={data} taskId={Number(params.id) || null} />}
+      </Route>
+      <Route>
+        <Board me={me} board={data} taskId={null} />
+      </Route>
+    </Switch>
+  );
+}
+
+function Splash({ text }: { text: string }) {
+  return (
+    <main className="center-page">
+      <p className="muted">{text}</p>
     </main>
   );
 }

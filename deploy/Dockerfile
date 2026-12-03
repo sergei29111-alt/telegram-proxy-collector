@@ -1,6 +1,10 @@
 # Сборка
 FROM node:26-bookworm-slim AS build
 WORKDIR /app
+# Инструменты сборки нужны better-sqlite3, если для этой версии Node нет готового бинарника.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
