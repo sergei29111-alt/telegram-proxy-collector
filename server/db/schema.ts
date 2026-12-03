@@ -1,0 +1,199 @@
+// Схема базы по разделу 5 плана. Миграции: npm run db:generate.
+import { sql } from 'drizzle-orm';
+import {
+  type AnySQLiteColumn,
+  check,
+  index,
+  integer,
+  sqliteTable,
+  text,
+} from 'drizzle-orm/sqlite-core';
+
+const bool = (name: string) => integer(name, { mode: 'boolean' });
+
+export const members = sqliteTable(
+  'members',
+  {
+    id: integer('id').primaryKey({ autoIncrement: false }),
+    username: text('username'),
+    firstName: text('first_name').notNull(),
+    lastName: text('last_name'),
+    displayName: text('display_name').notNull(),
+    initials: text('initials').notNull(),
+    role: text('role', { enum: ['owner', 'member', 'viewer'] }).notNull(),
+    isActive: bool('is_active').notNull().default(true),
+    canDm: bool('can_dm').notNull().default(false),
+    notifyAssigned: bool('notify_assigned').notNull().default(true),
+    notifyReview: bool('notify_review').notNull().default(true),
+    notifyReturned: bool('notify_returned').notNull().default(true),
+    notifyDue: bool('notify_due').notNull().default(true),
+    createdAt: text('created_at').notNull(),
+    lastSeenAt: text('last_seen_at'),
+  },
+  (t) => [
+    index('members_username').on(sql`lower(${t.username})`),
+    check('members_role', sql`${t.role} IN ('owner','member','viewer')`),
+  ],
+);
+
+export const accessRequests = sqliteTable(
+  'access_requests',
+  {
+    tgUserId: integer('tg_user_id').primaryKey({ autoIncrement: false }),
+    username: text('username'),
+    firstName: text('first_name'),
+    lastName: text('last_name'),
+    status: text('status', { enum: ['pending', 'approved', 'rejected'] })
+      .notNull()
+      .default('pending'),
+    requestedAt: text('requested_at').notNull(),
+    decidedAt: text('decided_at'),
+    decidedBy: integer('decided_by').references(() => members.id),
+  },
+  (t) => [check('access_requests_status', sql`${t.status} IN ('pending','approved','rejected')`)],
+);
+
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    memberId: integer('member_id')
+      .notNull()
+      .references(() => members.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['web', 'miniapp'] }).notNull(),
+    createdAt: text('created_at').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    lastUsedAt: text('last_used_at').notNull(),
+    userAgent: text('user_agent'),
+  },
+  (t) => [
+    check('sessions_kind', sql`${t.kind} IN ('web','miniapp')`),
+    index('sessions_member').on(t.memberId),
+  ],
+);
+
+export const loginRequests = sqliteTable(
+  'login_requests',
+  {
+    id: text('id').primaryKey(),
+    browserSecretHash: text('browser_secret_hash').notNull(),
+    status: text('status', { enum: ['pending', 'approved', 'denied', 'used'] })
+      .notNull()
+      .default('pending'),
+    tgUserId: integer('tg_user_id'),
+    userAgent: text('user_agent'),
+    createdAt: text('created_at').notNull(),
+    expiresAt: text('expires_at').notNull(),
+  },
+  (t) => [
+    check('login_requests_status', sql`${t.status} IN ('pending','approved','denied','used')`),
+    index('login_requests_secret').on(t.browserSecretHash),
+  ],
+);
+
+export const directions = sqliteTable('directions', {
+  id: integer('id').primaryKey(),
+  name: text('name').notNull().unique(),
+  shortName: text('short_name').notNull(),
+  color: text('color').notNull(),
+  topicId: integer('topic_id').unique(),
+  sortOrder: integer('sort_order').notNull().default(0),
+  isDefault: bool('is_default').notNull().default(false),
+  archivedAt: text('archived_at'),
+});
+
+export const tasks = sqliteTable(
+  'tasks',
+  {
+    id: integer('id').primaryKey(),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    directionId: integer('direction_id')
+      .notNull()
+      .references(() => directions.id),
+    assigneeId: integer('assignee_id').references((): AnySQLiteColumn => members.id),
+    creatorId: integer('creator_id')
+      .notNull()
+      .references(() => members.id),
+    dueDate: text('due_date'),
+    priority: text('priority', { enum: ['normal', 'urgent'] })
+      .notNull()
+      .default('normal'),
+    status: text('status', { enum: ['new', 'in_progress', 'review', 'done'] })
+      .notNull()
+      .default('new'),
+    isBlocked: bool('is_blocked').notNull().default(false),
+    blockedReason: text('blocked_reason'),
+    srcChatId: integer('src_chat_id'),
+    srcThreadId: integer('src_thread_id'),
+    srcMessageId: integer('src_message_id'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    doneAt: text('done_at'),
+    deletedAt: text('deleted_at'),
+    version: integer('version').notNull().default(1),
+  },
+  (t) => [
+    check('tasks_title', sql`length(${t.title}) BETWEEN 1 AND 200`),
+    check('tasks_description', sql`length(${t.description}) <= 5000`),
+    check('tasks_priority', sql`${t.priority} IN ('normal','urgent')`),
+    check('tasks_status', sql`${t.status} IN ('new','in_progress','review','done')`),
+    check('tasks_blocked', sql`${t.isBlocked} = 0 OR coalesce(length(${t.blockedReason}), 0) > 0`),
+    check('tasks_done_at', sql`(${t.status} = 'done') = (${t.doneAt} IS NOT NULL)`),
+    index('tasks_board').on(t.deletedAt, t.status, t.doneAt),
+    index('tasks_assignee').on(t.assigneeId),
+    index('tasks_due').on(t.dueDate),
+  ],
+);
+
+export const taskEvents = sqliteTable(
+  'task_events',
+  {
+    id: integer('id').primaryKey(),
+    taskId: integer('task_id')
+      .notNull()
+      .references(() => tasks.id),
+    actorId: integer('actor_id').references(() => members.id),
+    at: text('at').notNull(),
+    type: text('type', {
+      enum: [
+        'created',
+        'status',
+        'assignee',
+        'due',
+        'priority',
+        'direction',
+        'title',
+        'description',
+        'blocked',
+        'unblocked',
+        'deleted',
+        'comment',
+      ],
+    }).notNull(),
+    fromValue: text('from_value'),
+    toValue: text('to_value'),
+    note: text('note'),
+  },
+  (t) => [
+    index('task_events_task').on(t.taskId, t.id),
+    check(
+      'task_events_type',
+      sql`${t.type} IN ('created','status','assignee','due','priority','direction','title','description','blocked','unblocked','deleted','comment')`,
+    ),
+  ],
+);
+
+export const settings = sqliteTable('settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});
+
+export const sentLog = sqliteTable('sent_log', {
+  key: text('key').primaryKey(),
+  sentAt: text('sent_at').notNull(),
+});
+
+export type MemberRow = typeof members.$inferSelect;
+export type TaskRow = typeof tasks.$inferSelect;
+export type DirectionRow = typeof directions.$inferSelect;

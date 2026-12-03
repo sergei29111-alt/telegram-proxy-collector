@@ -1,26 +1,28 @@
-import { existsSync } from 'node:fs';
 import { buildApp } from './app.js';
+import { loadConfigOrExit, openContext } from './bootstrap.js';
 import { createBot } from './bot/bot.js';
-import { ConfigError, loadConfig } from './config.js';
+import { startScheduler } from './jobs/scheduler.js';
 
-// В разработке переменные берутся из .env; в Docker их передаёт env_file.
-if (existsSync('.env')) process.loadEnvFile('.env');
+const config = loadConfigOrExit();
 
-let config: ReturnType<typeof loadConfig>;
-try {
-  config = loadConfig();
-} catch (e) {
-  if (e instanceof ConfigError) {
-    console.error(e.message);
-    process.exit(1);
-  }
-  throw e;
-}
+// До старта Fastify пишем в stdout тем же JSON-форматом.
+const earlyLog = {
+  info: (obj: object, msg: string) =>
+    console.log(JSON.stringify({ level: 30, time: Date.now(), ...obj, msg })),
+};
+const ctx = await openContext(config, earlyLog);
 
-const app = await buildApp({ config });
-const bot = createBot(config, app.log);
+const app = await buildApp({ ctx });
+const bot = createBot(config, app.log, ctx);
 
 await app.listen({ host: config.HOST, port: config.PORT });
+
+const crons = startScheduler({
+  ctx,
+  backupDir: config.BACKUP_DIR,
+  log: app.log,
+  notifyOwner: (text) => bot.api.sendMessage(Number(config.OWNER_TG_ID), text),
+});
 
 let stopping = false;
 
@@ -32,6 +34,7 @@ app.log.info({ apiHost }, 'бот: подключение к Telegram');
 bot
   .start({
     drop_pending_updates: false,
+    allowed_updates: ['message', 'callback_query'],
     onStart: (me) => app.log.info({ bot: me.username, apiHost }, 'бот запущен'),
   })
   .catch((err: unknown) => {
@@ -46,10 +49,12 @@ async function shutdown(signal: string) {
   if (stopping) return;
   stopping = true;
   app.log.info({ signal }, 'остановка');
+  for (const c of crons) c.stop();
   // Сначала бот: он подтверждает последний апдейт и прекращает getUpdates,
   // поэтому новый контейнер не получает 409 Conflict.
   await bot.stop().catch(() => {});
   await app.close();
+  ctx.sqlite.close();
   process.exit(0);
 }
 process.on('SIGTERM', () => void shutdown('SIGTERM'));

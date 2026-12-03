@@ -1,0 +1,189 @@
+// Общие типы фронта, сервера и бота.
+
+export const STATUSES = ['new', 'in_progress', 'review', 'done'] as const;
+export type Status = (typeof STATUSES)[number];
+
+export const STATUS_LABEL: Record<Status, string> = {
+  new: 'Новая',
+  in_progress: 'В работе',
+  review: 'На проверке',
+  done: 'Готово',
+};
+
+/** Заголовки колонок и вкладок. */
+export const COLUMN_LABEL: Record<Status, string> = {
+  new: 'Новые',
+  in_progress: 'В работе',
+  review: 'На проверке',
+  done: 'Готово',
+};
+
+export const ROLES = ['owner', 'member', 'viewer'] as const;
+export type Role = (typeof ROLES)[number];
+
+export const ROLE_LABEL: Record<Role, string> = {
+  owner: 'Владелец',
+  member: 'Участник',
+  viewer: 'Наблюдатель',
+};
+
+export const PRIORITIES = ['normal', 'urgent'] as const;
+export type Priority = (typeof PRIORITIES)[number];
+
+export const EVENT_TYPES = [
+  'created',
+  'status',
+  'assignee',
+  'due',
+  'priority',
+  'direction',
+  'title',
+  'description',
+  'blocked',
+  'unblocked',
+  'deleted',
+  'comment',
+] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+/** Минимум, который нужен функции прав. */
+export interface Actor {
+  id: number;
+  role: Role;
+}
+
+export interface Member {
+  id: number;
+  username: string | null;
+  displayName: string;
+  initials: string;
+  role: Role;
+  isActive: boolean;
+}
+
+export interface Direction {
+  id: number;
+  name: string;
+  shortName: string;
+  color: string;
+  topicId: number | null;
+  sortOrder: number;
+  isDefault: boolean;
+  archivedAt: string | null;
+}
+
+export interface Task {
+  id: number;
+  title: string;
+  description: string;
+  status: Status;
+  directionId: number;
+  assigneeId: number | null;
+  creatorId: number;
+  dueDate: string | null;
+  priority: Priority;
+  isBlocked: boolean;
+  blockedReason: string | null;
+  sourceUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+  doneAt: string | null;
+  version: number;
+}
+
+export interface TaskEvent {
+  id: number;
+  actorId: number | null;
+  at: string;
+  type: EventType;
+  fromValue: string | null;
+  toValue: string | null;
+  note: string | null;
+}
+
+export interface NotifySettings {
+  assigned: boolean;
+  review: boolean;
+  returned: boolean;
+  due: boolean;
+}
+
+export interface Me {
+  id: number;
+  username: string | null;
+  displayName: string;
+  initials: string;
+  role: Role;
+  canDm: boolean;
+  notify: NotifySettings;
+  botUsername: string;
+}
+
+export interface BoardResponse {
+  version: string;
+  today: string;
+  doneVisibleDays: number;
+  tasks: Task[];
+  directions: Direction[];
+  members: Member[];
+}
+
+export interface TaskDetails {
+  task: Task;
+  events: TaskEvent[];
+}
+
+export interface ArchiveResponse {
+  tasks: Task[];
+  nextCursor: string | null;
+}
+
+export interface AccessRequest {
+  tgUserId: number;
+  username: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  requestedAt: string;
+}
+
+export interface BotLoginStart {
+  id: string;
+  tgUrl: string;
+  httpsUrl: string;
+  expiresAt: string;
+}
+
+export type BotLoginStatus =
+  | { status: 'pending' }
+  | { status: 'approved' }
+  | { status: 'denied' }
+  | { status: 'expired' }
+  | { status: 'no_access'; tgUserId: number };
+
+export interface Settings {
+  timezone: string;
+  group_chat_id: number | null;
+  digest_topic_id: number | null;
+  weekly_topic_id: number | null;
+  ignored_topic_ids: number[];
+  digest_time: string;
+  weekly_time: string;
+  due_reminder_time: string;
+  quiet_hours: { from: string; to: string };
+  done_visible_days: number;
+}
+
+export type ErrorCode =
+  | 'UNAUTHORIZED'
+  | 'NO_ACCESS'
+  | 'FORBIDDEN'
+  | 'NOT_FOUND'
+  | 'VALIDATION'
+  | 'CONFLICT'
+  | 'RATE_LIMITED'
+  | 'INTERNAL';
+
+export interface ApiErrorBody {
+  error: { code: ErrorCode; message: string; tgUserId?: number };
+}

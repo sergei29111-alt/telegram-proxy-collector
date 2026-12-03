@@ -1,0 +1,31 @@
+// Общие зависимости сервера, бота и планировщика.
+import type { Config } from './config.js';
+import type { Db, DbHandle } from './db/client.js';
+import { BoardVersion } from './services/version.js';
+
+export type AppConfig = Pick<
+  Config,
+  'NODE_ENV' | 'LOG_LEVEL' | 'BOT_USERNAME' | 'OWNER_TG_ID' | 'GROUP_CHAT_ID' | 'PUBLIC_URL'
+>;
+
+export interface AppContext {
+  db: Db;
+  sqlite: DbHandle['sqlite'];
+  config: AppConfig;
+  version: BoardVersion;
+  now: () => Date;
+}
+
+export function createContext(
+  handle: DbHandle,
+  config: AppConfig,
+  opts: { now?: () => Date; version?: BoardVersion } = {},
+): AppContext {
+  return {
+    db: handle.db,
+    sqlite: handle.sqlite,
+    config,
+    version: opts.version ?? new BoardVersion(),
+    now: opts.now ?? (() => new Date()),
+  };
+}

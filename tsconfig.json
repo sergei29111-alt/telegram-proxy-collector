@@ -17,5 +17,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["server", "shared", "scripts", "vitest.config.ts"]
+  "include": ["server", "shared", "scripts", "vitest.config.ts", "drizzle.config.ts"]
 }

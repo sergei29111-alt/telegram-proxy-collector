@@ -3,11 +3,14 @@ import type { FastifyBaseLogger } from 'fastify';
 import { Bot, GrammyError, HttpError } from 'grammy';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import type { Config } from '../config.js';
+import type { AppContext } from '../context.js';
+import { registerLogin } from './login.js';
 import { startReply } from './texts.js';
 
 export function createBot(
   config: Pick<Config, 'BOT_TOKEN' | 'TELEGRAM_API_ROOT' | 'TELEGRAM_PROXY'>,
   log: FastifyBaseLogger,
+  ctx?: AppContext,
 ): Bot {
   const bot = new Bot(config.BOT_TOKEN, {
     client: {
@@ -24,7 +27,8 @@ export function createBot(
 
   bot.api.config.use(autoRetry({ maxRetryAttempts: 3, maxDelaySeconds: 60 }));
 
-  bot.command('start', (ctx) => ctx.reply(startReply()));
+  if (ctx) registerLogin(bot, ctx);
+  bot.command('start', (c) => c.reply(startReply()));
 
   // В лог — только тип ошибки и id апдейта, без текстов сообщений.
   bot.catch((err) => {

@@ -1,0 +1,60 @@
+import type { Direction, Member, Task, TaskEvent } from '../../shared/types.js';
+import { messageLink } from '../bot/links.js';
+import type { DirectionRow, MemberRow, TaskRow, taskEvents } from '../db/schema.js';
+
+export function toTask(r: TaskRow): Task {
+  return {
+    id: r.id,
+    title: r.title,
+    description: r.description,
+    status: r.status,
+    directionId: r.directionId,
+    assigneeId: r.assigneeId,
+    creatorId: r.creatorId,
+    dueDate: r.dueDate,
+    priority: r.priority,
+    isBlocked: r.isBlocked,
+    blockedReason: r.blockedReason,
+    sourceUrl: messageLink(r.srcChatId, r.srcThreadId, r.srcMessageId),
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    doneAt: r.doneAt,
+    version: r.version,
+  };
+}
+
+export function toMember(r: MemberRow): Member {
+  return {
+    id: r.id,
+    username: r.username,
+    displayName: r.displayName,
+    initials: r.initials,
+    role: r.role,
+    isActive: r.isActive,
+  };
+}
+
+export function toDirection(r: DirectionRow): Direction {
+  return {
+    id: r.id,
+    name: r.name,
+    shortName: r.shortName,
+    color: r.color,
+    topicId: r.topicId,
+    sortOrder: r.sortOrder,
+    isDefault: r.isDefault,
+    archivedAt: r.archivedAt,
+  };
+}
+
+export function toEvent(r: typeof taskEvents.$inferSelect): TaskEvent {
+  return {
+    id: r.id,
+    actorId: r.actorId,
+    at: r.at,
+    type: r.type,
+    fromValue: r.fromValue,
+    toValue: r.toValue,
+    note: r.note,
+  };
+}

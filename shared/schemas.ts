@@ -1,0 +1,146 @@
+// zod-схемы запросов API. Общие для сервера и фронта; тексты ошибок — по-русски.
+import { z } from 'zod';
+import { isDateString } from './dates.js';
+import { PRIORITIES, ROLES, STATUSES } from './types.js';
+
+const id = z.number({ error: 'Нужен числовой ID' }).int().positive();
+
+const title = z
+  .string({ error: 'Укажите название' })
+  .trim()
+  .min(1, 'Укажите название')
+  .max(200, 'Название — не длиннее 200 символов');
+
+const description = z.string().max(5000, 'Описание — не длиннее 5000 символов');
+
+const dueDate = z.string().refine(isDateString, 'Срок — дата в формате ГГГГ-ММ-ДД').nullable();
+
+const reason = z
+  .string({ error: 'Укажите причину' })
+  .trim()
+  .min(1, 'Укажите причину')
+  .max(500, 'Причина — не длиннее 500 символов');
+
+export const CreateTaskInput = z.object({
+  title,
+  description: description.default(''),
+  directionId: id,
+  assigneeId: id.nullable().default(null),
+  dueDate: dueDate.default(null),
+  priority: z.enum(PRIORITIES).default('normal'),
+});
+export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
+
+export const UpdateTaskInput = z
+  .object({
+    expectedVersion: z.number({ error: 'Нет версии задачи' }).int().positive(),
+    title: title.optional(),
+    description: description.optional(),
+    directionId: id.optional(),
+    assigneeId: id.nullable().optional(),
+    dueDate: dueDate.optional(),
+    priority: z.enum(PRIORITIES).optional(),
+  })
+  .strict();
+export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
+
+export const StatusInput = z.object({
+  status: z.enum(STATUSES, { error: 'Неизвестный статус' }),
+  note: z.string().trim().max(500, 'Причина — не длиннее 500 символов').optional(),
+  expectedVersion: z.number().int().positive().optional(),
+});
+export type StatusInput = z.infer<typeof StatusInput>;
+
+export const BlockInput = z.object({ reason });
+export type BlockInput = z.infer<typeof BlockInput>;
+
+export const CommentInput = z.object({
+  text: z
+    .string({ error: 'Напишите комментарий' })
+    .trim()
+    .min(1, 'Напишите комментарий')
+    .max(2000, 'Комментарий — не длиннее 2000 символов'),
+});
+
+const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Цвет — в формате #RRGGBB');
+const topicId = z.number().int().positive('ID топика — положительное число').nullable();
+
+export const DirectionInput = z.object({
+  name: z.string().trim().min(1, 'Укажите название').max(60, 'Название — до 60 символов'),
+  shortName: z.string().trim().min(1, 'Укажите тег').max(30, 'Тег — до 30 символов'),
+  color,
+  topicId: topicId.default(null),
+});
+
+export const DirectionPatch = z
+  .object({
+    name: DirectionInput.shape.name.optional(),
+    shortName: DirectionInput.shape.shortName.optional(),
+    color: color.optional(),
+    topicId: topicId.optional(),
+    sortOrder: z.number().int().optional(),
+    archived: z.boolean().optional(),
+  })
+  .strict();
+
+const displayName = z.string().trim().min(1, 'Укажите имя').max(40, 'Имя — до 40 символов');
+const initials = z.string().trim().min(1, 'Укажите инициалы').max(2, 'Инициалы — 1–2 буквы');
+
+export const MemberInput = z.object({
+  id: z
+    .number({ error: 'Укажите Telegram ID' })
+    .int()
+    .positive('Telegram ID — положительное число'),
+  displayName,
+  initials: initials.optional(),
+  role: z.enum(ROLES),
+});
+
+export const MemberPatch = z
+  .object({
+    displayName: displayName.optional(),
+    initials: initials.optional(),
+    role: z.enum(ROLES).optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strict();
+
+export const ApproveInput = z.object({
+  role: z.enum(['member', 'viewer']).default('member'),
+  displayName: displayName.optional(),
+});
+
+export const MePatch = z
+  .object({
+    notify: z
+      .object({
+        assigned: z.boolean(),
+        review: z.boolean(),
+        returned: z.boolean(),
+        due: z.boolean(),
+      })
+      .partial(),
+  })
+  .strict();
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Время — в формате ЧЧ:ММ');
+
+export const SettingsPatch = z
+  .object({
+    digest_topic_id: topicId,
+    weekly_topic_id: topicId,
+    ignored_topic_ids: z.array(z.number().int().positive()),
+    digest_time: time,
+    weekly_time: time,
+    due_reminder_time: time,
+    quiet_hours: z.object({ from: time, to: time }),
+    done_visible_days: z.number().int().min(1).max(60),
+  })
+  .partial()
+  .strict();
+
+export const ArchiveQuery = z.object({
+  q: z.string().trim().max(200).optional(),
+  direction: z.coerce.number().int().positive().optional(),
+  cursor: z.string().max(100).optional(),
+});
