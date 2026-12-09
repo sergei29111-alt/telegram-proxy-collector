@@ -128,7 +128,7 @@ export function updateTask(
 ): Task {
   requireWrite(actor);
   const at = ctx.now().toISOString();
-  const row = ctx.db.transaction((tx) => {
+  const result = ctx.db.transaction((tx) => {
     const old = loadTask(tx, id);
     checkVersion(old, input.expectedVersion);
 
@@ -160,13 +160,20 @@ export function updateTask(
       set.priority = input.priority;
       events.push({ type: 'priority', from: old.priority, to: input.priority });
     }
-    if (events.length === 0) return old;
+    if (events.length === 0) return unchanged(old);
     writeEvents(tx, id, actor.id, at, events);
-    return save(tx, old, set, at);
+    return changed(save(tx, old, set, at));
   });
-  if (row.updatedAt === at) ctx.version.bump();
-  return toTask(row);
+  if (result.changed) ctx.version.bump();
+  return toTask(result.row);
 }
+
+interface Result {
+  row: TaskRow;
+  changed: boolean;
+}
+const changed = (row: TaskRow): Result => ({ row, changed: true });
+const unchanged = (row: TaskRow): Result => ({ row, changed: false });
 
 function save(tx: Tx, old: TaskRow, set: Partial<TaskRow>, at: string): TaskRow {
   return tx
@@ -180,10 +187,10 @@ function save(tx: Tx, old: TaskRow, set: Partial<TaskRow>, at: string): TaskRow 
 export function changeStatus(ctx: AppContext, actor: Actor, id: number, input: StatusInput): Task {
   requireWrite(actor);
   const at = ctx.now().toISOString();
-  const row = ctx.db.transaction((tx) => {
+  const result = ctx.db.transaction((tx) => {
     const old = loadTask(tx, id);
     checkVersion(old, input.expectedVersion);
-    if (old.status === input.status) return old;
+    if (old.status === input.status) return unchanged(old);
     if (!canMove(actor, old, input.status)) {
       throw forbidden(moveDeniedMessage(actor, old, input.status));
     }
@@ -202,10 +209,10 @@ export function changeStatus(ctx: AppContext, actor: Actor, id: number, input: S
       events.push({ type: 'assignee', from: null, to: actor.id });
     }
     writeEvents(tx, id, actor.id, at, events);
-    return save(tx, old, set, at);
+    return changed(save(tx, old, set, at));
   });
-  if (row.updatedAt === at) ctx.version.bump();
-  return toTask(row);
+  if (result.changed) ctx.version.bump();
+  return toTask(result.row);
 }
 
 export function blockTask(
@@ -217,30 +224,30 @@ export function blockTask(
 ): Task {
   if (!can(actor, 'task.block')) throw forbidden('Наблюдатель не может менять задачи');
   const at = ctx.now().toISOString();
-  const row = ctx.db.transaction((tx) => {
+  const result = ctx.db.transaction((tx) => {
     const old = loadTask(tx, id);
     checkVersion(old, expectedVersion);
-    if (old.isBlocked && old.blockedReason === reason) return old;
+    if (old.isBlocked && old.blockedReason === reason) return unchanged(old);
     writeEvents(tx, id, actor.id, at, [
       { type: 'blocked', from: old.blockedReason, to: reason, note: reason },
     ]);
-    return save(tx, old, { isBlocked: true, blockedReason: reason }, at);
+    return changed(save(tx, old, { isBlocked: true, blockedReason: reason }, at));
   });
-  if (row.updatedAt === at) ctx.version.bump();
-  return toTask(row);
+  if (result.changed) ctx.version.bump();
+  return toTask(result.row);
 }
 
 export function unblockTask(ctx: AppContext, actor: Actor, id: number): Task {
   if (!can(actor, 'task.block')) throw forbidden('Наблюдатель не может менять задачи');
   const at = ctx.now().toISOString();
-  const row = ctx.db.transaction((tx) => {
+  const result = ctx.db.transaction((tx) => {
     const old = loadTask(tx, id);
-    if (!old.isBlocked) return old;
+    if (!old.isBlocked) return unchanged(old);
     writeEvents(tx, id, actor.id, at, [{ type: 'unblocked', from: old.blockedReason }]);
-    return save(tx, old, { isBlocked: false, blockedReason: null }, at);
+    return changed(save(tx, old, { isBlocked: false, blockedReason: null }, at));
   });
-  if (row.updatedAt === at) ctx.version.bump();
-  return toTask(row);
+  if (result.changed) ctx.version.bump();
+  return toTask(result.row);
 }
 
 export function addComment(ctx: AppContext, actor: Actor, id: number, text: string): Task {
