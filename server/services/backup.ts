@@ -30,7 +30,8 @@ export async function backupTo(sqlite: Database.Database, dir: string, name: str
     await pipeline(createReadStream(tmp), createGzip({ level: 9 }), createWriteStream(file));
     return file;
   } finally {
-    rmSync(tmp, { force: true });
+    // Копия базы в режиме WAL: открытие для проверки оставляет рядом -wal и -shm.
+    for (const f of [tmp, `${tmp}-wal`, `${tmp}-shm`]) rmSync(f, { force: true });
   }
 }
 

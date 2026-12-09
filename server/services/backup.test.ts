@@ -30,7 +30,8 @@ describe('бэкапы', () => {
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     expect(db.prepare('SELECT count(*) AS n FROM directions').get()).toEqual({ n: 8 });
     db.close();
-    expect(readdirSync(join(dir, 'backups')).filter((n) => n.endsWith('.tmp'))).toEqual([]);
+    // Временных файлов (.tmp, -wal, -shm) не остаётся.
+    expect(readdirSync(join(dir, 'backups'))).toEqual(['board-2026-12-03.db.gz']);
   });
 
   it('ротация: 14 последних дней и 8 последних воскресений', () => {
