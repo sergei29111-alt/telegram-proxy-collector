@@ -3,7 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { tasks } from '../db/schema.js';
 import { alice, BOB, testContext } from '../test-utils.js';
 import { flushNotifications } from './notify.js';
-import { buildWeekly, PartialSendError, sendDigest, sendToTopic, sendWeekly } from './reports.js';
+import {
+  buildWeekly,
+  PartialSendError,
+  sendDigest,
+  sendEvening,
+  sendOverdueAlerts,
+  sendToTopic,
+  sendWeekly,
+} from './reports.js';
 import { createTask } from './tasks.js';
 
 // Пятница, 11.12, 18:00 по Москве.
@@ -107,5 +115,30 @@ describe('отправка в топики', () => {
     const err = await sendToTopic(ctx, 646, ['один', 'два'], true).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PartialSendError);
     expect((err as PartialSendError).sentParts).toBe(1);
+  });
+});
+
+describe('просрочка и вечерний список', () => {
+  it('просрочка — в «Задачник»; в тихие часы без звука', async () => {
+    const { ctx, sent } = setup(new Date('2026-12-09T18:00:00Z')); // 21:00 МСК
+    createTask(ctx, alice, { ...input, assigneeId: BOB, dueDate: '2026-12-09', dueTime: '21:00' });
+    await flushNotifications();
+    sent.length = 0;
+    expect(await sendOverdueAlerts(ctx, 3 * 3600_000)).toBe(1);
+    expect(await sendOverdueAlerts(ctx, 3 * 3600_000)).toBe(0);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.other).toMatchObject({ message_thread_id: 646, disable_notification: true });
+  });
+
+  it('вечерний список — в «Задачник» с кнопкой доски', async () => {
+    const { ctx, sent } = setup();
+    expect(await sendEvening(ctx)).toBe(1);
+    expect(sent[0]).toMatchObject({
+      text: 'Все задачи взяты в работу',
+      other: {
+        message_thread_id: 646,
+        reply_markup: { inline_keyboard: [[{ text: 'Открыть доску' }]] },
+      },
+    });
   });
 });

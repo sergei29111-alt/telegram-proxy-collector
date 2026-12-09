@@ -144,6 +144,7 @@ export const SettingsPatch = z
     digest_time: time,
     weekly_time: time,
     due_reminder_time: time,
+    evening_time: time,
     quiet_hours: z.object({ from: time, to: time }),
     done_visible_days: z.number().int().min(1).max(60),
   })

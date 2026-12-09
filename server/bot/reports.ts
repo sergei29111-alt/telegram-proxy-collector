@@ -24,6 +24,9 @@ export interface ReportTask {
   status: Status;
   isBlocked: boolean;
   blockedReason: string | null;
+  /** Для упоминания исполнителя в оповещении о просрочке. */
+  assigneeId?: number | null;
+  assigneeUsername?: string | null;
 }
 
 export function escapeHtml(s: string): string {
@@ -182,5 +185,68 @@ export function weeklyParts(input: WeeklyInput): string[] {
     if (carry.length > CARRY_LIST_MAX) lines.push(`и ещё ${carry.length - CARRY_LIST_MAX}`);
     blocks.push(['', 'Переносится на следующую неделю:', ...lines].join('\n'));
   }
+  return splitBlocks(blocks);
+}
+
+/**
+ * Упоминание исполнителя: @username, без него — ссылка tg://user, которая тоже
+ * присылает человеку уведомление.
+ */
+export function mention(t: Pick<ReportTask, 'assignee' | 'assigneeId' | 'assigneeUsername'>) {
+  if (t.assigneeUsername) return `@${escapeHtml(t.assigneeUsername)}`;
+  if (t.assigneeId && t.assignee) {
+    return `<a href="tg://user?id=${t.assigneeId}">${escapeHtml(t.assignee)}</a>`;
+  }
+  return 'без исполнителя';
+}
+
+/** Оповещение в группу: у задач только что прошло время срока. */
+export function overdueAlertParts(tasks: ReportTask[], today: string, bot: string): string[] {
+  const head = tasks.length === 1 ? '⏰ Срок задачи прошёл' : '⏰ Срок задач прошёл';
+  const lines = tasks.map((t) => {
+    const due = t.dueDate === today ? (t.dueTime ?? '') : formatDueDate(t.dueDate ?? '', t.dueTime);
+    const notes = [`срок ${due}`, mention(t), t.status === 'new' && 'не взята в работу'];
+    return `• ${link(bot, t)} — ${notes.filter(Boolean).join(', ')}`;
+  });
+  return splitBlocks([head, ...lines]);
+}
+
+export const EVENING_EMPTY = 'Все задачи взяты в работу';
+
+/**
+ * Вечерний список (пн–пт): задачи в «Новых», которые никто не взял в работу,
+ * по исполнителям. Имена без упоминаний, как в дайджесте.
+ */
+export function eveningParts(
+  tasks: ReportTask[],
+  today: string,
+  bot: string,
+  time?: string,
+): string[] {
+  const fresh = tasks.filter((t) => t.status === 'new');
+  if (fresh.length === 0) return [EVENING_EMPTY];
+
+  const groups = new Map<string | null, ReportTask[]>();
+  for (const t of fresh) groups.set(t.assignee, [...(groups.get(t.assignee) ?? []), t]);
+
+  const blocks = [`Не взяты в работу на конец дня, ${formatShort(today)}\n`];
+  for (const [name, list] of sortByName(groups)) {
+    list.sort((a, b) => compareDue(a, b) || a.id - b.id);
+    const lines = list.map((t) => {
+      const overdue = isOverdue(t, today, time);
+      const since = t.dueDate === today ? t.dueTime : t.dueDate && formatShort(t.dueDate);
+      const notes = [
+        overdue && `просрочено с ${since}`,
+        !overdue &&
+          t.dueDate === today &&
+          (t.dueTime ? `срок сегодня до ${t.dueTime}` : 'срок сегодня'),
+        !overdue && t.dueDate && t.dueDate > today && `срок ${formatDueDate(t.dueDate, t.dueTime)}`,
+        t.isBlocked && `заблокирована: ${escapeHtml(t.blockedReason ?? '')}`,
+      ].filter(Boolean);
+      return `• ${link(bot, t)}${notes.length > 0 ? ` — ${notes.join(', ')}` : ''}`;
+    });
+    blocks.push([escapeHtml(name ?? NO_ASSIGNEE), ...lines].join('\n'));
+  }
+  blocks.push(`\nНе взято в работу: ${fresh.length}`);
   return splitBlocks(blocks);
 }

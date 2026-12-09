@@ -1,12 +1,21 @@
-// Дайджест и недельная сводка: выборка из базы и отправка в топики группы.
-import { and, eq, gte, isNull, lte, ne } from 'drizzle-orm';
+// Дайджест, вечерний список, оповещения о просрочке и недельная сводка: выборка из базы
+// и отправка в топики группы.
+import { and, eq, gte, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm';
 import { InlineKeyboard } from 'grammy';
-import { mskMidnightUtc, mskTime, todayMsk } from '../../shared/dates.js';
+import { addDays, mskMidnightUtc, mskMoment, mskTime, todayMsk } from '../../shared/dates.js';
 import { boardLink } from '../bot/links.js';
-import { digestParts, type ReportTask, weeklyParts, weekStartOf } from '../bot/reports.js';
+import {
+  digestParts,
+  eveningParts,
+  overdueAlertParts,
+  type ReportTask,
+  weeklyParts,
+  weekStartOf,
+} from '../bot/reports.js';
 import { OPEN_BOARD_BUTTON } from '../bot/texts.js';
 import type { AppContext } from '../context.js';
 import { members, tasks } from '../db/schema.js';
+import { claimSent, isQuiet, releaseSent } from './notify.js';
 import { getSettings } from './settings.js';
 import { activeDirections } from './task-info.js';
 
@@ -18,6 +27,8 @@ export function openReportTasks(ctx: AppContext): ReportTask[] {
       title: tasks.title,
       directionId: tasks.directionId,
       assignee: members.displayName,
+      assigneeId: tasks.assigneeId,
+      assigneeUsername: members.username,
       dueDate: tasks.dueDate,
       dueTime: tasks.dueTime,
       status: tasks.status,
@@ -34,6 +45,11 @@ export function openReportTasks(ctx: AppContext): ReportTask[] {
 export function buildDigest(ctx: AppContext): string[] {
   const now = ctx.now();
   return digestParts(openReportTasks(ctx), todayMsk(now), ctx.config.BOT_USERNAME, mskTime(now));
+}
+
+export function buildEvening(ctx: AppContext): string[] {
+  const now = ctx.now();
+  return eveningParts(openReportTasks(ctx), todayMsk(now), ctx.config.BOT_USERNAME, mskTime(now));
 }
 
 export function buildWeekly(ctx: AppContext): string[] {
@@ -94,6 +110,7 @@ export async function sendToTopic(
   topicId: number | null,
   parts: string[],
   withBoardButton: boolean,
+  silent = false,
 ): Promise<number> {
   if (!ctx.telegram) throw new Error('бот не подключён');
   const chatId = Number(ctx.config.GROUP_CHAT_ID);
@@ -104,6 +121,7 @@ export async function sendToTopic(
     await send(ctx.telegram, chatId, text, sent, {
       parse_mode: 'HTML',
       link_preview_options: { is_disabled: true },
+      ...(silent && { disable_notification: true }),
       ...(topicId !== null && topicId !== 1 && { message_thread_id: topicId }),
       ...(last &&
         withBoardButton && {
@@ -124,4 +142,65 @@ export async function sendDigest(ctx: AppContext): Promise<number> {
 
 export async function sendWeekly(ctx: AppContext): Promise<number> {
   return sendToTopic(ctx, getSettings(ctx).weekly_topic_id, buildWeekly(ctx), false);
+}
+
+export async function sendEvening(ctx: AppContext): Promise<number> {
+  return sendToTopic(ctx, getSettings(ctx).digest_topic_id, buildEvening(ctx), true);
+}
+
+/**
+ * Оповещение о просрочке: задачи со временем срока, у которых оно прошло не больше
+ * `windowMs` назад, — одним сообщением в топик дайджеста. Каждая задача и срок — один раз
+ * (ключ `overdue:<id>:<дата>T<время>` в sent_log). Задачи без времени попадают в утренний
+ * дайджест. Задачу, созданную уже после срока, не объявляем.
+ */
+export async function sendOverdueAlerts(ctx: AppContext, windowMs: number): Promise<number> {
+  const now = ctx.now();
+  const today = todayMsk(now);
+  const candidates = ctx.db
+    .select({
+      id: tasks.id,
+      dueDate: tasks.dueDate,
+      dueTime: tasks.dueTime,
+      createdAt: tasks.createdAt,
+    })
+    .from(tasks)
+    .where(
+      and(
+        isNull(tasks.deletedAt),
+        ne(tasks.status, 'done'),
+        isNotNull(tasks.dueTime),
+        inArray(tasks.dueDate, [addDays(today, -1), today]),
+      ),
+    )
+    .all()
+    .filter((t) => {
+      const at = mskMoment(t.dueDate ?? '', t.dueTime ?? '').getTime();
+      return at <= now.getTime() && now.getTime() - at < windowMs && Date.parse(t.createdAt) <= at;
+    });
+  if (candidates.length === 0) return 0;
+
+  const claimed = new Map<number, string>();
+  for (const t of candidates) {
+    const key = `overdue:${t.id}:${t.dueDate}T${t.dueTime}`;
+    if (claimSent(ctx, key)) claimed.set(t.id, key);
+  }
+  if (claimed.size === 0) return 0;
+
+  const list = openReportTasks(ctx).filter((t) => claimed.has(t.id));
+  try {
+    await sendToTopic(
+      ctx,
+      getSettings(ctx).digest_topic_id,
+      overdueAlertParts(list, today, ctx.config.BOT_USERNAME),
+      false,
+      isQuiet(ctx),
+    );
+  } catch (e) {
+    if (!(e instanceof PartialSendError && e.sentParts > 0)) {
+      for (const key of claimed.values()) releaseSent(ctx, key);
+    }
+    throw e;
+  }
+  return claimed.size;
 }

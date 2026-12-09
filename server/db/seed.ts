@@ -25,6 +25,7 @@ export function defaultSettings(groupChatId: number | null): Settings {
     digest_time: '09:30',
     weekly_time: '18:00',
     due_reminder_time: '10:00',
+    evening_time: '18:00',
     quiet_hours: { from: '21:00', to: '09:00' },
     done_visible_days: 7,
   };

@@ -206,6 +206,8 @@ export interface Settings {
   digest_time: string;
   weekly_time: string;
   due_reminder_time: string;
+  /** Пн–пт: список задач, не взятых в работу, в топик дайджеста. */
+  evening_time: string;
   quiet_hours: { from: string; to: string };
   done_visible_days: number;
 }

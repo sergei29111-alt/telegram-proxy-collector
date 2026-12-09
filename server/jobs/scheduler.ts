@@ -1,9 +1,9 @@
 // Планировщик в процессе приложения, время — Europe/Moscow (раздел 8 плана, «Расписание»).
 //
-// Бэкап и уборка — обычные cron-задания. Дайджест, сводка и «срок завтра» проверяются раз
-// в минуту: время берётся из настроек, каждая отправка помечается в sent_log и не повторяется.
-// После перезапуска пропущенная отправка уходит, если с назначенного времени прошло меньше
-// 3 часов.
+// Бэкап и уборка — обычные cron-задания. Дайджест, вечерний список, сводка и «срок завтра»
+// проверяются раз в минуту: время берётся из настроек, каждая отправка помечается в sent_log
+// и не повторяется. После перезапуска пропущенная отправка уходит, если с назначенного времени
+// прошло меньше 3 часов. Там же раз в минуту — оповещения о задачах, у которых прошло время срока.
 import { Cron } from 'croner';
 import type { FastifyBaseLogger } from 'fastify';
 import { addDays, TIMEZONE, todayMsk, weekdayOf } from '../../shared/dates.js';
@@ -12,7 +12,13 @@ import { cleanupExpired } from '../auth/sessions.js';
 import type { AppContext } from '../context.js';
 import { dailyBackup } from '../services/backup.js';
 import { claimSent, releaseSent, sendDueReminders } from '../services/notify.js';
-import { PartialSendError, sendDigest, sendWeekly } from '../services/reports.js';
+import {
+  PartialSendError,
+  sendDigest,
+  sendEvening,
+  sendOverdueAlerts,
+  sendWeekly,
+} from '../services/reports.js';
 import { getSettings } from '../services/settings.js';
 
 export interface JobDeps {
@@ -44,6 +50,13 @@ export const JOBS = {
   async digest({ ctx, log }: JobDeps) {
     log.info({ parts: await sendDigest(ctx) }, 'дайджест отправлен');
   },
+  async evening({ ctx, log }: JobDeps) {
+    log.info({ parts: await sendEvening(ctx) }, 'вечерний список отправлен');
+  },
+  async overdue({ ctx, log }: JobDeps) {
+    const tasks = await sendOverdueAlerts(ctx, CATCH_UP_MS);
+    if (tasks > 0) log.info({ tasks }, 'оповещение о просрочке отправлено');
+  },
   async weekly({ ctx, log }: JobDeps) {
     log.info({ parts: await sendWeekly(ctx) }, 'недельная сводка отправлена');
   },
@@ -58,7 +71,7 @@ export type JobName = keyof typeof JOBS;
 
 export const CATCH_UP_MS = 3 * 60 * 60 * 1000;
 
-type ScheduledJob = 'digest' | 'weekly' | 'due';
+type ScheduledJob = 'digest' | 'evening' | 'weekly' | 'due';
 
 export interface Slot {
   job: ScheduledJob;
@@ -74,7 +87,10 @@ export function slotsToRun(settings: Settings, now: Date): Slot[] {
   for (const date of [addDays(today, -1), today]) {
     const day = weekdayOf(date);
     const at = (time: string) => new Date(`${date}T${time}:00+03:00`);
-    if (day >= 1 && day <= 5) slots.push({ job: 'digest', date, at: at(settings.digest_time) });
+    if (day >= 1 && day <= 5) {
+      slots.push({ job: 'digest', date, at: at(settings.digest_time) });
+      slots.push({ job: 'evening', date, at: at(settings.evening_time) });
+    }
     if (day === 5) slots.push({ job: 'weekly', date, at: at(settings.weekly_time) });
     slots.push({ job: 'due', date, at: at(settings.due_reminder_time) });
   }
@@ -98,6 +114,11 @@ export async function runScheduled(deps: JobDeps): Promise<void> {
       if (!partial) releaseSent(ctx, key);
       log.error({ job: slot.job, message: errorMessage(e), partial }, 'отправка не удалась');
     }
+  }
+  try {
+    await JOBS.overdue(deps);
+  } catch (e) {
+    log.error({ job: 'overdue', message: errorMessage(e) }, 'отправка не удалась');
   }
 }
 

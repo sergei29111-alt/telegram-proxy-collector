@@ -22,7 +22,7 @@ TypeScript strict · Node.js 26 LTS · Fastify + zod · SQLite (WAL) + better-sq
 - `npm test` · `npm run lint` · `npm run build` · `npm start`
 - `npm run db:generate` · `npm run db:migrate` · `npm run db:seed`
 - `npm run bot:setup` — команды и кнопка меню бота
-- `npm run job -- <digest|weekly|due|backup>` — ручной запуск заданий планировщика
+- `npm run job -- <digest|evening|weekly|due|overdue|backup>` — ручной запуск заданий планировщика
 
 ## Правила кода
 

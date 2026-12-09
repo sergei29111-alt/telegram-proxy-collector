@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   DIGEST_EMPTY,
   digestParts,
+  EVENING_EMPTY,
+  eveningParts,
   MESSAGE_MAX,
+  mention,
+  overdueAlertParts,
   type ReportTask,
   splitBlocks,
   weeklyParts,
@@ -247,5 +251,97 @@ describe('недельная сводка', () => {
     expect(
       weeklyParts({ today: '2026-12-04', directions: [], done: [], open: [], bot: BOT }),
     ).toEqual(['Итоги недели 30.11–04.12\nСделано: 0 · Просрочено: 0 · Переносится: 0']);
+  });
+});
+
+describe('оповещение о просрочке', () => {
+  it('снимок: одна задача — исполнитель упомянут, «не взята в работу»', () => {
+    const t = task({
+      title: 'Проверка уведомлений',
+      assignee: 'Kirill',
+      assigneeId: 1864,
+      assigneeUsername: 'kirill',
+      dueDate: '2026-12-09',
+      dueTime: '17:30',
+      status: 'new',
+    });
+    expect(overdueAlertParts([t], '2026-12-09', BOT).map(stripTags)).toEqual([
+      '⏰ Срок задачи прошёл\n• Проверка уведомлений — срок 17:30, @kirill, не взята в работу',
+    ]);
+  });
+
+  it('несколько задач; срок вчерашним числом — с датой', () => {
+    const parts = overdueAlertParts(
+      [
+        task({
+          title: 'А',
+          assignee: 'Даша',
+          assigneeId: 5,
+          dueDate: '2026-12-08',
+          dueTime: '23:30',
+        }),
+        task({ title: 'Б', dueDate: '2026-12-09', dueTime: '00:15' }),
+      ],
+      '2026-12-09',
+      BOT,
+    );
+    expect(parts[0]).toContain('<a href="tg://user?id=5">Даша</a>');
+    expect(parts.map(stripTags)).toEqual([
+      '⏰ Срок задач прошёл\n• А — срок 08.12 23:30, Даша\n• Б — срок 00:15, без исполнителя',
+    ]);
+  });
+
+  it('упоминание: @username, иначе ссылка по id, HTML экранируется', () => {
+    expect(mention({ assignee: 'A<b>', assigneeId: 7, assigneeUsername: null })).toBe(
+      '<a href="tg://user?id=7">A&lt;b&gt;</a>',
+    );
+    expect(mention({ assignee: null, assigneeId: null, assigneeUsername: null })).toBe(
+      'без исполнителя',
+    );
+  });
+});
+
+describe('вечерний список', () => {
+  it('снимок: только «Новые», по исполнителям, «Без исполнителя» в конце', () => {
+    const today = '2026-12-09';
+    const parts = eveningParts(
+      [
+        task({ title: 'Обложки', assignee: 'Маша', status: 'new', dueDate: '2026-12-10' }),
+        task({ title: 'Взята', assignee: 'Маша', status: 'in_progress', dueDate: today }),
+        task({ title: 'Отчёт', assignee: 'Даша', status: 'new', dueDate: today, dueTime: '17:30' }),
+        task({
+          title: 'Фото',
+          assignee: 'Даша',
+          status: 'new',
+          isBlocked: true,
+          blockedReason: 'ждём',
+        }),
+        task({ title: 'Ничья', status: 'new', dueDate: today }),
+      ],
+      today,
+      BOT,
+      '18:00',
+    );
+    expect(parts.map(stripTags)).toEqual([
+      [
+        'Не взяты в работу на конец дня, 09.12',
+        '',
+        'Даша',
+        '• Отчёт — просрочено с 17:30',
+        '• Фото — заблокирована: ждём',
+        'Маша',
+        '• Обложки — срок 10.12',
+        'Без исполнителя',
+        '• Ничья — срок сегодня',
+        '',
+        'Не взято в работу: 4',
+      ].join('\n'),
+    ]);
+  });
+
+  it('все взяты — одна строка', () => {
+    expect(eveningParts([task({ status: 'in_progress' })], '2026-12-09', BOT)).toEqual([
+      EVENING_EMPTY,
+    ]);
   });
 });

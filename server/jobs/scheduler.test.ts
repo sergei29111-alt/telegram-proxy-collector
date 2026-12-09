@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sentLog } from '../db/schema.js';
 import { defaultSettings } from '../db/seed.js';
-import { createTask } from '../services/tasks.js';
+import { changeStatus, createTask, updateTask } from '../services/tasks.js';
 import { alice, BOB, testContext } from '../test-utils.js';
 import { type JobDeps, runScheduled, slotsToRun } from './scheduler.js';
 
@@ -21,9 +21,15 @@ describe('расписание', () => {
   });
 
   it('сводка — в пятницу в 18:00, «срок завтра» — каждый день в 10:00', () => {
-    expect(jobs('2026-12-11T18:00:00')).toEqual(['weekly:2026-12-11']);
-    expect(jobs('2026-12-10T18:00:00')).toEqual([]); // четверг
+    expect(jobs('2026-12-11T18:00:00')).toEqual(['evening:2026-12-11', 'weekly:2026-12-11']);
+    expect(jobs('2026-12-10T18:00:00')).toEqual(['evening:2026-12-10']); // четверг
     expect(jobs('2026-12-13T10:00:00')).toEqual(['due:2026-12-13']); // воскресенье
+  });
+
+  it('вечерний список — пн–пт в 18:00, в выходные нет', () => {
+    expect(jobs('2026-12-09T17:59:59')).toEqual([]);
+    expect(jobs('2026-12-09T18:00:00')).toEqual(['evening:2026-12-09']);
+    expect(jobs('2026-12-12T18:00:00')).toEqual([]); // суббота
   });
 
   it('окно через полночь: 23:00 вчера досылается в 00:30', () => {
@@ -144,6 +150,107 @@ describe('отправка по расписанию', () => {
     const reminders = s.sent.filter((m) => m.text.startsWith('Завтра срок'));
     expect(reminders).toEqual([
       { chatId: BOB, text: 'Завтра срок задачи #1: Отчёт\nИнфографика · до 10.12' },
+    ]);
+  });
+
+  it('просрочка: сообщение в «Задачник», как только прошло время срока, — один раз', async () => {
+    const s = setup('2026-12-09T15:22:00');
+    const t = createTask(s.ctx, alice, {
+      title: 'Проверка уведомлений',
+      description: '',
+      directionId: 1,
+      assigneeId: BOB,
+      dueDate: '2026-12-09',
+      dueTime: '15:30',
+      priority: 'normal',
+    });
+    s.sent.length = 0;
+    s.setNow('2026-12-09T15:29:59');
+    await s.tick();
+    expect(s.sent).toEqual([]);
+    s.setNow('2026-12-09T15:30:00');
+    await s.tick();
+    s.setNow('2026-12-09T15:31:00');
+    await s.tick();
+    expect(s.sent).toHaveLength(1);
+    expect(s.sent[0]?.chatId).toBe(GROUP);
+    expect(s.sent[0]?.text).toMatch(
+      /^⏰ Срок задачи прошёл\n• <a href=.+>Проверка уведомлений<\/a> — срок 15:30, /,
+    );
+
+    // Срок перенесли — новое время, новое оповещение.
+    updateTask(s.ctx, alice, t.id, { expectedVersion: t.version, dueTime: '16:00' });
+    s.setNow('2026-12-09T16:00:00');
+    await s.tick();
+    expect(s.sent).toHaveLength(2);
+  });
+
+  it('просрочка: без оповещения у закрытых, без времени и созданных уже после срока', async () => {
+    const s = setup('2026-12-09T15:00:00');
+    const base = {
+      description: '',
+      directionId: 1,
+      assigneeId: BOB,
+      dueDate: '2026-12-09',
+      priority: 'normal' as const,
+    };
+    const done = createTask(s.ctx, alice, { ...base, title: 'Закрыта', dueTime: '15:10' });
+    changeStatus(s.ctx, alice, done.id, { status: 'done', expectedVersion: done.version });
+    createTask(s.ctx, alice, { ...base, title: 'Без времени' });
+    s.setNow('2026-12-09T15:20:00');
+    createTask(s.ctx, alice, { ...base, title: 'Задним числом', dueTime: '15:10' });
+    s.sent.length = 0;
+    await s.tick();
+    expect(s.sent).toEqual([]);
+  });
+
+  it('просрочка: Telegram недоступен — следующая минута пробует снова', async () => {
+    const s = setup('2026-12-09T15:00:00');
+    createTask(s.ctx, alice, {
+      title: 'Отчёт',
+      description: '',
+      directionId: 1,
+      assigneeId: null,
+      dueDate: '2026-12-09',
+      dueTime: '15:30',
+      priority: 'normal',
+    });
+    s.setNow('2026-12-09T15:30:00');
+    s.failWhen(() => true);
+    await s.tick();
+    expect(s.errors).toEqual([expect.objectContaining({ job: 'overdue' })]);
+    s.failWhen(null);
+    s.setNow('2026-12-09T15:31:00');
+    await s.tick();
+    await s.tick();
+    expect(s.sent.map((m) => m.text)).toEqual([
+      expect.stringMatching(
+        /^⏰ Срок задачи прошёл\n.+ — срок 15:30, без исполнителя, не взята в работу$/,
+      ),
+    ]);
+  });
+
+  it('вечерний список в 18:00 — невзятые задачи, один раз', async () => {
+    const s = setup('2026-12-09T12:00:00');
+    const base = {
+      description: '',
+      directionId: 1,
+      assigneeId: BOB,
+      dueDate: null,
+      priority: 'normal' as const,
+    };
+    createTask(s.ctx, alice, { ...base, title: 'Новая' });
+    const taken = createTask(s.ctx, alice, { ...base, title: 'В работе' });
+    changeStatus(s.ctx, alice, taken.id, { status: 'in_progress', expectedVersion: taken.version });
+    s.sent.length = 0;
+    s.setNow('2026-12-09T18:00:00');
+    await s.tick();
+    s.setNow('2026-12-09T18:01:00');
+    await s.tick();
+    expect(s.sent.filter((m) => m.chatId === GROUP).map((m) => m.text)).toEqual([
+      expect.stringMatching(
+        /^Не взяты в работу на конец дня, 09\.12\n\nБорис\n• <a href=.+>Новая<\/a>\n\nНе взято в работу: 1$/,
+      ),
     ]);
   });
 });

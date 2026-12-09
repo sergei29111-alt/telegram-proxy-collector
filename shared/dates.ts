@@ -133,6 +133,11 @@ export function mskMidnightUtc(date: string): string {
   return new Date(`${date}T00:00:00+03:00`).toISOString();
 }
 
+/** Момент 'YYYY-MM-DD' + 'HH:MM' по Москве. */
+export function mskMoment(date: string, time: string): Date {
+  return new Date(`${date}T${time}:00+03:00`);
+}
+
 /** Время 'HH:MM' по Москве. */
 export function mskTime(at: Date): string {
   return timeFmt.format(at);
