@@ -74,13 +74,18 @@ describe('личные уведомления', () => {
     });
   });
 
-  it('сам себе — без уведомления; «Взять в работу» тоже', async () => {
+  it('назначил себя сам — уведомление тоже приходит; «Взять в работу» — без уведомления', async () => {
     const { ctx, sent } = setup();
     createTask(ctx, bob, { ...input, assigneeId: BOB });
     const t = createTask(ctx, alice, input);
     changeStatus(ctx, bob, t.id, { status: 'in_progress' });
+    const u = createTask(ctx, alice, input);
+    updateTask(ctx, alice, u.id, { expectedVersion: 1, assigneeId: ALICE });
     await flushNotifications();
-    expect(sent).toEqual([]);
+    expect(sent.map((s) => [s.chatId, s.text.split('\n').at(-1)])).toEqual([
+      [BOB, 'От: Борис'],
+      [ALICE, 'От: Алиса'],
+    ]);
   });
 
   it('смена исполнителя — сообщение новому, правка без смены — ничего', async () => {

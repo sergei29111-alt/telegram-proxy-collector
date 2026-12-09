@@ -109,11 +109,14 @@ export function taskChanged(ctx: AppContext, change: TaskChange): void {
   const by = () => findMember(ctx, actorId)?.displayName ?? 'кто-то';
   const info = () => cardInfo(ctx, after);
 
-  // Назначили исполнителем — новому исполнителю, если назначил не он сам.
+  // Назначили исполнителем — новому исполнителю, в том числе если человек назначил себя сам
+  // (решение владельца 09.12). Исключение — «Взять в работу»: смена статуса назначает
+  // задачу только на того, кто нажал кнопку.
+  const takenByStatus = before !== null && before.status !== after.status;
   if (
     after.assigneeId !== null &&
-    after.assigneeId !== actorId &&
-    after.assigneeId !== (before?.assigneeId ?? null)
+    after.assigneeId !== (before?.assigneeId ?? null) &&
+    !(takenByStatus && after.assigneeId === actorId)
   ) {
     const m = findMember(ctx, after.assigneeId);
     jobs.push(notifyMember(ctx, m, 'notifyAssigned', assignedText(info(), by()), after.id));
