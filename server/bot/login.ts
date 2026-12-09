@@ -2,6 +2,7 @@
 import { type Bot, InlineKeyboard } from 'grammy';
 import { confirmLogin, loginPrompt } from '../auth/bot-login.js';
 import type { AppContext } from '../context.js';
+import { hasPendingRequest, notifyOwnersAboutAccess } from './access.js';
 import { LOGIN_BUTTON_NO, LOGIN_BUTTON_OK, loginConfirmText, loginResultText } from './texts.js';
 
 const START_LOGIN = /^login_([\w-]{8,40})$/;
@@ -32,8 +33,18 @@ export function registerLogin(bot: Bot, ctx: AppContext): void {
       await c.answerCallbackQuery();
       return;
     }
+    const hadRequest = hasPendingRequest(ctx, c.from.id);
     const result = confirmLogin(ctx, id, c.from, action === 'ok');
     await c.answerCallbackQuery();
     await c.editMessageText(loginResultText(result, c.from.id));
+    // Посторонний впервые попросил доступ — владельцы получают кнопки [Дать доступ] [Отклонить].
+    if (result === 'no_access' && !hadRequest && hasPendingRequest(ctx, c.from.id)) {
+      await notifyOwnersAboutAccess(ctx, {
+        id: c.from.id,
+        firstName: c.from.first_name,
+        lastName: c.from.last_name ?? null,
+        username: c.from.username ?? null,
+      });
+    }
   });
 }

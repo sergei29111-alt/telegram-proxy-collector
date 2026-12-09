@@ -92,3 +92,48 @@ export function taskCanceledText(t: Pick<TaskCardInfo, 'id' | 'title'>): string 
 
 export const OPEN_TASK_BUTTON = 'Открыть';
 export const CANCEL_TASK_BUTTON = 'Отменить';
+
+// ── Запросы доступа ──
+
+export interface PersonInfo {
+  id: number;
+  firstName: string | null;
+  lastName: string | null;
+  username: string | null;
+}
+
+export function personName(p: PersonInfo): string {
+  const name = [p.firstName, p.lastName].filter(Boolean).join(' ') || 'Без имени';
+  return p.username ? `${name} (@${p.username})` : name;
+}
+
+export function accessRequestText(p: PersonInfo): string {
+  return [`Запрос доступа к доске: ${personName(p)}`, `Telegram ID: ${p.id}`].join('\n');
+}
+
+export const ACCESS_BUTTON_OK = 'Дать доступ';
+export const ACCESS_BUTTON_NO = 'Отклонить';
+
+export function accessDecidedText(
+  p: PersonInfo,
+  decision: 'approved' | 'rejected' | 'already',
+): string {
+  switch (decision) {
+    case 'approved':
+      return `Доступ выдан: ${personName(p)}, роль «участник». Роль можно поменять в настройках доски.`;
+    case 'rejected':
+      return `Запрос отклонён: ${personName(p)}`;
+    case 'already':
+      return `Запрос уже рассмотрен: ${personName(p)}`;
+  }
+}
+
+export function accessGrantedText(): string {
+  return 'Доступ к доске открыт. Уведомления о ваших задачах будут приходить сюда.';
+}
+
+// ── Кнопки под задачей ──
+
+export const CANCEL_LATE_TEXT = 'Удалите задачу на доске';
+export const CANCEL_DENIED_TEXT = 'Отменить может постановщик или владелец';
+export const TASK_GONE_TEXT = 'Задача уже удалена';
