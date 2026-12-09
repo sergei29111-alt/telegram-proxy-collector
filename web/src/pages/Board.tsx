@@ -28,7 +28,7 @@ import {
   type Task,
 } from '../../../shared/types';
 import { taskApi, useTaskAction } from '../api/hooks';
-import { useLookup } from '../components/bits';
+import { useLookup, useMskTime } from '../components/bits';
 import { Card } from '../components/Card';
 import { Layout } from '../components/Layout';
 import { TaskForm } from '../components/TaskForm';
@@ -68,8 +68,9 @@ export function Board({
     directionIds: filter.directionIds.filter((id) => directions.has(id)),
   };
   const visible = filterTasks(board.tasks, safeFilter, me.id);
-  const cols = useMemo(() => columns(visible, board.today), [visible, board.today]);
-  const c = counters(visible, board.today);
+  const time = useMskTime();
+  const cols = useMemo(() => columns(visible, board.today, time), [visible, board.today, time]);
+  const c = counters(visible, board.today, time);
 
   const open = (t: Task) => navigate(`/t/${t.id}`);
   const onTake = (t: Task) =>
@@ -83,6 +84,7 @@ export function Board({
     task: t,
     me,
     today: board.today,
+    time,
     direction: directions.get(t.directionId),
     assignee: t.assigneeId ? members.get(t.assigneeId) : undefined,
     onOpen: open,

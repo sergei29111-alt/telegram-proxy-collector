@@ -81,6 +81,8 @@ export interface Task {
   assigneeId: number | null;
   creatorId: number;
   dueDate: string | null;
+  /** Время срока 'HH:MM' по Москве; null — до конца дня. Без даты не бывает. */
+  dueTime: string | null;
   priority: Priority;
   isBlocked: boolean;
   blockedReason: string | null;

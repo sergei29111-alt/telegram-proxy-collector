@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { columns, counters, filterTasks, isOnBoard, makeInitials, nextStep } from './board.js';
-import { addDays, dueState, formatDue, isDateString, plural, todayMsk } from './dates.js';
+import {
+  addDays,
+  compareDue,
+  dueState,
+  formatDue,
+  isDateString,
+  plural,
+  todayMsk,
+} from './dates.js';
 import { can, canMove, returnNeedsNote, statusMove } from './permissions.js';
 import type { Actor, Role, Status, Task } from './types.js';
 
@@ -16,6 +24,7 @@ function task(p: Partial<Task> = {}): Task {
     assigneeId: null,
     creatorId: 1,
     dueDate: null,
+    dueTime: null,
     priority: 'normal',
     isBlocked: false,
     blockedReason: null,
@@ -50,6 +59,40 @@ describe('dates', () => {
     expect(formatDue({ dueDate: '2026-12-03', status: 'new' }, today)).toBe('сегодня');
     expect(formatDue({ dueDate: '2026-12-04', status: 'new' }, today)).toBe('завтра');
     expect(formatDue({ dueDate: '2026-12-05', status: 'new' }, today)).toBe('до 05.12');
+  });
+
+  it('срок со временем: просрочен сразу после времени', () => {
+    const today = '2026-12-03';
+    const t = { dueDate: today, dueTime: '15:00', status: 'new' };
+    expect(dueState(t, today, '14:59')).toBe('today');
+    expect(dueState(t, today, '15:00')).toBe('today');
+    expect(dueState(t, today, '15:01')).toBe('overdue');
+    // Время сейчас неизвестно — как раньше, по дате.
+    expect(dueState(t, today)).toBe('today');
+    // Без времени — до конца дня.
+    expect(dueState({ ...t, dueTime: null }, today, '23:59')).toBe('today');
+    expect(formatDue(t, today, '12:00')).toBe('сегодня 15:00');
+    expect(formatDue(t, today, '16:00')).toBe('просрочено с 15:00');
+    expect(formatDue({ ...t, dueDate: '2026-12-04' }, today)).toBe('завтра 15:00');
+    expect(formatDue({ ...t, dueDate: '2026-12-05' }, today)).toBe('до 05.12 15:00');
+    expect(formatDue({ ...t, dueDate: '2026-12-01' }, today)).toBe('просрочено с 01.12');
+  });
+
+  it('сортировка по сроку: со временем раньше, без времени — в конце дня', () => {
+    const list = [
+      { dueDate: '2026-12-05', dueTime: null },
+      { dueDate: null, dueTime: null },
+      { dueDate: '2026-12-05', dueTime: '18:00' },
+      { dueDate: '2026-12-05', dueTime: '09:00' },
+      { dueDate: '2026-12-04', dueTime: null },
+    ];
+    expect([...list].sort(compareDue).map((d) => `${d.dueDate} ${d.dueTime}`)).toEqual([
+      '2026-12-04 null',
+      '2026-12-05 09:00',
+      '2026-12-05 18:00',
+      '2026-12-05 null',
+      'null null',
+    ]);
   });
 
   it('даты и склонения', () => {

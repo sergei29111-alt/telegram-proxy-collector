@@ -3,7 +3,7 @@
 import { and, eq, ne } from 'drizzle-orm';
 import { type Api, type Bot, type Context, InlineKeyboard } from 'grammy';
 import type { Message, MessageEntity } from 'grammy/types';
-import { todayMsk } from '../../shared/dates.js';
+import { mskTime, todayMsk } from '../../shared/dates.js';
 import { cleanTitle, parseTaskText } from '../../shared/parse-task-text.js';
 import { can } from '../../shared/permissions.js';
 import type { Task } from '../../shared/types.js';
@@ -129,6 +129,7 @@ export function taskFromMessage(ctx: AppContext, msg: Message, trigger: number):
   const entities: MessageEntity[] = msg.entities ?? msg.caption_entities ?? [];
   const parsed = parseTaskText(text.slice(trigger), {
     today: todayMsk(ctx.now()),
+    now: mskTime(ctx.now()),
     members: assignable(ctx),
     textMentions: entities.flatMap((e) =>
       e.type === 'text_mention'
@@ -156,6 +157,7 @@ export function taskFromMessage(ctx: AppContext, msg: Message, trigger: number):
         directionId: direction.id,
         assigneeId: parsed.assigneeId,
         dueDate: parsed.dueDate,
+        dueTime: parsed.dueTime,
         priority: parsed.priority,
       },
       { chatId: msg.chat.id, threadId: topic, messageId: source.message_id },

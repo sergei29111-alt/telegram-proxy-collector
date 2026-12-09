@@ -26,6 +26,7 @@ function task(p: Partial<ReportTask>): ReportTask {
     directionId: 1,
     assignee: null,
     dueDate: null,
+    dueTime: null,
     status: 'in_progress',
     isBlocked: false,
     blockedReason: null,
@@ -118,6 +119,21 @@ describe('утренний дайджест', () => {
       '• Борина — срок сегодня',
       'Без исполнителя',
       '• Ничья — просрочено с 01.11',
+    ]);
+  });
+
+  it('срок со временем: «срок сегодня до 15:00», после времени — просрочено', () => {
+    const list = [
+      task({ title: 'Созвон', assignee: 'Аня', dueDate: MOCKUP_TODAY, dueTime: '15:00' }),
+      task({ title: 'Отчёт', assignee: 'Аня', dueDate: MOCKUP_TODAY, dueTime: '09:00' }),
+    ];
+    const text = stripTags(digestParts(list, MOCKUP_TODAY, BOT, '09:30')[0] ?? '');
+    expect(text.split('\n').slice(2)).toEqual([
+      'Аня',
+      '• Отчёт — просрочено с 09:00',
+      '• Созвон — срок сегодня до 15:00',
+      '',
+      'Просрочено: 1 · Срок сегодня: 1 · Заблокировано: 0',
     ]);
   });
 

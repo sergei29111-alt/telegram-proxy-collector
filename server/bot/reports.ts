@@ -1,6 +1,13 @@
 // Тексты дайджеста и недельной сводки (раздел 8 плана). Чистые функции: данные на входе,
 // части сообщения в HTML на выходе. Telegram принимает не больше 4096 символов в сообщении.
-import { addDays, formatShort, weekdayOf } from '../../shared/dates.js';
+import {
+  addDays,
+  compareDue,
+  formatDueDate,
+  formatShort,
+  isOverdue,
+  weekdayOf,
+} from '../../shared/dates.js';
 import type { Status } from '../../shared/types.js';
 import { taskAppLink } from './links.js';
 
@@ -13,6 +20,7 @@ export interface ReportTask {
   directionId: number;
   assignee: string | null;
   dueDate: string | null;
+  dueTime: string | null;
   status: Status;
   isBlocked: boolean;
   blockedReason: string | null;
@@ -74,10 +82,18 @@ function sortByName<T>(groups: Map<string | null, T>): [string | null, T][] {
   });
 }
 
-/** Утренний дайджест: просроченные, со сроком сегодня и заблокированные — по исполнителям. */
-export function digestParts(tasks: ReportTask[], today: string, bot: string): string[] {
-  const overdue = (t: ReportTask) => t.dueDate !== null && t.dueDate < today;
-  const dueToday = (t: ReportTask) => t.dueDate === today;
+/**
+ * Утренний дайджест: просроченные, со сроком сегодня и заблокированные — по исполнителям.
+ * `time` — момент отправки по Москве, 'HH:MM'.
+ */
+export function digestParts(
+  tasks: ReportTask[],
+  today: string,
+  bot: string,
+  time?: string,
+): string[] {
+  const overdue = (t: ReportTask) => isOverdue(t, today, time);
+  const dueToday = (t: ReportTask) => t.dueDate === today && !overdue(t);
   const relevant = tasks.filter(
     (t) => t.status !== 'done' && (overdue(t) || dueToday(t) || t.isBlocked),
   );
@@ -89,14 +105,12 @@ export function digestParts(tasks: ReportTask[], today: string, bot: string): st
 
   const blocks = [`Задачи на ${WEEKDAY_ACC[weekdayOf(today)]}, ${formatShort(today)}\n`];
   for (const [name, list] of sortByName(groups)) {
-    list.sort(
-      (a, b) =>
-        rank(a) - rank(b) || (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || a.id - b.id,
-    );
+    list.sort((a, b) => rank(a) - rank(b) || compareDue(a, b) || a.id - b.id);
     const lines = list.map((t) => {
+      const since = t.dueDate === today ? t.dueTime : t.dueDate && formatShort(t.dueDate);
       const notes = [
-        overdue(t) && t.dueDate && `просрочено с ${formatShort(t.dueDate)}`,
-        dueToday(t) && 'срок сегодня',
+        overdue(t) && `просрочено с ${since}`,
+        dueToday(t) && (t.dueTime ? `срок сегодня до ${t.dueTime}` : 'срок сегодня'),
         t.isBlocked && `заблокирована: ${escapeHtml(t.blockedReason ?? '')}`,
         t.status === 'review' && 'на проверке',
       ].filter(Boolean);
@@ -120,6 +134,8 @@ export function weekStartOf(date: string): string {
 
 export interface WeeklyInput {
   today: string;
+  /** Момент отправки по Москве, 'HH:MM'. */
+  time?: string;
   directions: { id: number; name: string }[];
   /** Закрытые с понедельника 00:00 по Москве. */
   done: { directionId: number }[];
@@ -133,10 +149,10 @@ export function weeklyParts(input: WeeklyInput): string[] {
   const { today, bot } = input;
   const monday = weekStartOf(today);
   const sunday = addDays(monday, 6);
-  const overdue = input.open.filter((t) => t.dueDate !== null && t.dueDate < today);
+  const overdue = input.open.filter((t) => isOverdue(t, today, input.time));
   const carry = input.open
     .filter((t) => t.dueDate !== null && t.dueDate <= sunday)
-    .sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || a.id - b.id);
+    .sort((a, b) => compareDue(a, b) || a.id - b.id);
 
   const blocks = [
     [
@@ -161,7 +177,7 @@ export function weeklyParts(input: WeeklyInput): string[] {
   if (carry.length > 0) {
     const lines = carry.slice(0, CARRY_LIST_MAX).map((t) => {
       const who = t.assignee ? escapeHtml(t.assignee) : 'без исполнителя';
-      return `• ${link(bot, t)} — ${who}, до ${formatShort(t.dueDate ?? '')}`;
+      return `• ${link(bot, t)} — ${who}, до ${formatDueDate(t.dueDate ?? '', t.dueTime)}`;
     });
     if (carry.length > CARRY_LIST_MAX) lines.push(`и ещё ${carry.length - CARRY_LIST_MAX}`);
     blocks.push(['', 'Переносится на следующую неделю:', ...lines].join('\n'));

@@ -208,6 +208,19 @@ describe('задача из сообщения', () => {
     `);
   });
 
+  it('срок со временем', async () => {
+    const t = setup();
+    await t.bot.handleUpdate(t.groupMessage('/task отчёт для Ozon завтра в 15:00', { topic: 186 }));
+    expect(allTasks(t)[0]).toMatchObject({
+      title: 'Отчёт для Ozon',
+      dueDate: '2026-12-10',
+      dueTime: '15:00',
+    });
+    expect(t.sent()[0]?.payload.text).toBe(
+      'Задача #1 создана: Отчёт для Ozon\nОтчёты · до 10.12 15:00',
+    );
+  });
+
   it('подпись к фото с #задача', async () => {
     const t = setup();
     await t.bot.handleUpdate(t.groupMessage('#задача фото для карточки', { caption: true }));

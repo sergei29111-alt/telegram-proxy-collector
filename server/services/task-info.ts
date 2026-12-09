@@ -20,7 +20,10 @@ export function activeDirections(ctx: AppContext): DirectionRow[] {
 
 export function cardInfo(
   ctx: AppContext,
-  task: Pick<Task, 'id' | 'title' | 'directionId' | 'assigneeId' | 'dueDate' | 'priority'>,
+  task: Pick<
+    Task,
+    'id' | 'title' | 'directionId' | 'assigneeId' | 'dueDate' | 'dueTime' | 'priority'
+  >,
 ): TaskCardInfo {
   const direction = ctx.db
     .select()
@@ -34,6 +37,7 @@ export function cardInfo(
     direction: direction?.name ?? '—',
     assignee: assignee?.displayName ?? null,
     dueDate: task.dueDate,
+    dueTime: task.dueTime,
     urgent: task.priority === 'urgent',
   };
 }

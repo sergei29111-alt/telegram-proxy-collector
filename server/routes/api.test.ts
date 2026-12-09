@@ -95,6 +95,10 @@ describe('API', () => {
     });
     const bad = await call(ALICE, 'POST', '/api/tasks', { ...newTask, dueDate: '05.12.2026' });
     expect(bad.body.error.message).toBe('Срок — дата в формате ГГГГ-ММ-ДД');
+    const badTime = await call(ALICE, 'POST', '/api/tasks', { ...newTask, dueTime: '25:00' });
+    expect(badTime.body.error.message).toBe('Время срока — в формате ЧЧ:ММ');
+    const ok = await call(ALICE, 'POST', '/api/tasks', { ...newTask, dueTime: '15:30' });
+    expect(ok.body).toMatchObject({ dueDate: '2026-12-04', dueTime: '15:30' });
     const extra = await call(ALICE, 'PATCH', '/api/tasks/1', { expectedVersion: 1, hack: 1 });
     expect(extra.body.error.code).toBe('VALIDATION');
   });

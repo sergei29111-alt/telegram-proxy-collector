@@ -12,6 +12,7 @@ export function toTask(r: TaskRow): Task {
     assigneeId: r.assigneeId,
     creatorId: r.creatorId,
     dueDate: r.dueDate,
+    dueTime: r.dueTime,
     priority: r.priority,
     isBlocked: r.isBlocked,
     blockedReason: r.blockedReason,

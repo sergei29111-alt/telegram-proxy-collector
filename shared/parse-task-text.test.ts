@@ -24,6 +24,7 @@ describe('разбор текста задачи', () => {
       assigneeId: DASHA,
       unknownMention: null,
       dueDate: '2026-12-05',
+      dueTime: null,
       priority: 'urgent',
     });
   });
@@ -92,6 +93,28 @@ describe('разбор текста задачи', () => {
     });
   });
 
+  describe('время срока', () => {
+    const at = (text: string, now?: string) => {
+      const r = parse(text, { now });
+      return [r.dueDate, r.dueTime, r.title];
+    };
+    it('дата и время', () => {
+      expect(at('отчёт до 15.12 15:00')).toEqual(['2026-12-15', '15:00', 'Отчёт']);
+      expect(at('отчёт завтра в 9:30')).toEqual(['2026-12-10', '09:30', 'Отчёт']);
+      expect(at('отчёт до пт 18:00')).toEqual(['2026-12-11', '18:00', 'Отчёт']);
+      expect(at('в 10:00 в пятницу созвон')).toEqual(['2026-12-11', '10:00', 'Созвон']);
+    });
+    it('только время — сегодня, а если уже прошло — завтра', () => {
+      expect(at('отчёт к 15:00', '12:00')).toEqual(['2026-12-09', '15:00', 'Отчёт']);
+      expect(at('отчёт к 15:00', '16:20')).toEqual(['2026-12-10', '15:00', 'Отчёт']);
+    });
+    it('не время', () => {
+      expect(at('сверка 25:00')).toEqual([null, null, 'Сверка 25:00']);
+      expect(at('соотношение 3:2')).toEqual([null, null, 'Соотношение 3:2']);
+      expect(at('до 05.12')).toEqual(['2027-12-05', null, '']);
+    });
+  });
+
   describe('срочность', () => {
     it('срочно, #срочно и !!', () => {
       expect(parse('срочно фото').priority).toBe('urgent');
@@ -121,6 +144,7 @@ describe('разбор текста задачи', () => {
         assigneeId: null,
         unknownMention: '@petya',
         dueDate: null,
+        dueTime: null,
         priority: 'normal',
       });
     });
@@ -174,6 +198,7 @@ describe('разбор текста задачи', () => {
         assigneeId: DASHA,
         unknownMention: null,
         dueDate: null,
+        dueTime: null,
         priority: 'normal',
       });
     });

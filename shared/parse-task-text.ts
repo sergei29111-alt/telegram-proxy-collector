@@ -22,6 +22,8 @@ export interface TextMention {
 export interface ParseOptions {
   /** Сегодня по Москве, 'YYYY-MM-DD'. */
   today: string;
+  /** Сейчас по Москве, 'HH:MM': «до 15:00» без даты — сегодня, а если время прошло — завтра. */
+  now?: string;
   /** Кого можно назначить: активные участники, которым можно ставить задачи. */
   members: ParseMember[];
   textMentions?: TextMention[];
@@ -36,6 +38,8 @@ export interface ParsedTask {
   /** Упоминание, которое не нашлось среди участников: «@petya». */
   unknownMention: string | null;
   dueDate: string | null;
+  /** 'HH:MM' или null — до конца дня. */
+  dueTime: string | null;
   priority: Priority;
 }
 
@@ -91,6 +95,11 @@ const DUE_RE = new RegExp(
   `${WORD_START}${PREFIX}(?:${NUMERIC}|${NAMED}|${WORDS})(?:\\.(?![\\p{L}\\p{N}]))?`,
   'giu',
 );
+// Время срока: «15:00», «в 9:30», «до 18:00», «к 15:00».
+const TIME_RE = new RegExp(
+  `${WORD_START}(?:(?:в|до|к)${SPACE})?(?<![\\p{L}\\p{N}_.:])(?<h>\\d{1,2}):(?<min>\\d{2})(?![\\p{N}:])`,
+  'giu',
+);
 const URGENT_RE = new RegExp(`${WORD_START}#?срочно${WORD_END}|!!+`, 'giu');
 const USERNAME_RE = /(?<![\p{L}\p{N}_@.])@([A-Za-z0-9_]{3,32})(?![A-Za-z0-9_])/gu;
 
@@ -139,6 +148,16 @@ function findDue(line: string, today: string): { date: string; span: Span } | nu
   for (const m of line.matchAll(DUE_RE)) {
     const date = resolveDue(m.groups ?? {}, today);
     if (date) return { date, span: { start: m.index, end: m.index + m[0].length } };
+  }
+  return null;
+}
+
+function findTime(line: string): { time: string; span: Span } | null {
+  for (const m of line.matchAll(TIME_RE)) {
+    const h = Number(m.groups?.h);
+    const min = Number(m.groups?.min);
+    if (h > 23 || min > 59) continue;
+    return { time: `${pad(h)}:${pad(min)}`, span: { start: m.index, end: m.index + m[0].length } };
   }
   return null;
 }
@@ -224,14 +243,23 @@ export function parseTaskText(text: string, opts: ParseOptions): ParsedTask {
   // Срок ищем в строке без упоминаний и срочности, чтобы «@dasha_05.12» не стало датой.
   const free = removeSpans(line, spans);
   const due = findDue(free, opts.today);
-  const title = cleanTitle(due ? removeSpans(free, [due.span]) : free);
+  const rest = due ? removeSpans(free, [due.span]) : free;
+  const time = findTime(rest);
+  const title = cleanTitle(time ? removeSpans(rest, [time.span]) : rest);
+
+  let dueDate = due?.date ?? null;
+  if (!dueDate && time) {
+    // Только время: сегодня, а если оно уже прошло — завтра.
+    dueDate = opts.now && time.time <= opts.now ? addDays(opts.today, 1) : opts.today;
+  }
 
   return {
     title,
     details,
     assigneeId: assignee?.memberId ?? null,
     unknownMention: unknown?.label ?? null,
-    dueDate: due?.date ?? null,
+    dueDate,
+    dueTime: time?.time ?? null,
     priority,
   };
 }

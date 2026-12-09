@@ -50,38 +50,69 @@ export function formatDateTime(iso: string): string {
 
 export type DueState = 'none' | 'overdue' | 'today' | 'tomorrow' | 'later' | 'done';
 
-/** Просрочена задача, у которой статус не «Готово» и срок раньше сегодняшней даты по Москве. */
-export function dueState(
-  task: { dueDate: string | null; status: string },
-  today: string,
-): DueState {
+export interface DueFields {
+  dueDate: string | null;
+  dueTime?: string | null;
+  status: string;
+}
+
+/**
+ * Просрочена задача, у которой статус не «Готово» и срок раньше сегодняшней даты по Москве.
+ * Если у срока есть время, а `time` (сейчас, 'HH:MM' по Москве) известно, задача просрочена
+ * сразу после этого времени.
+ */
+export function dueState(task: DueFields, today: string, time?: string): DueState {
   if (task.status === 'done') return 'done';
   if (!task.dueDate) return 'none';
   if (task.dueDate < today) return 'overdue';
-  if (task.dueDate === today) return 'today';
+  if (task.dueDate === today) {
+    return task.dueTime && time && task.dueTime < time ? 'overdue' : 'today';
+  }
   if (task.dueDate === addDays(today, 1)) return 'tomorrow';
   return 'later';
 }
 
-export function isOverdue(task: { dueDate: string | null; status: string }, today: string) {
-  return dueState(task, today) === 'overdue';
+export function isOverdue(task: DueFields, today: string, time?: string) {
+  return dueState(task, today, time) === 'overdue';
 }
 
-/** Подпись срока на карточке: «сегодня», «завтра», «просрочено с 01.12», «до 05.12». */
-export function formatDue(task: { dueDate: string | null; status: string }, today: string): string {
-  const state = dueState(task, today);
+/** «05.12» или «05.12 15:00». */
+export function formatDueDate(date: string, time?: string | null): string {
+  return time ? `${formatShort(date)} ${time}` : formatShort(date);
+}
+
+/**
+ * Подпись срока на карточке: «сегодня», «завтра 15:00», «просрочено с 01.12»,
+ * «просрочено с 15:00», «до 05.12».
+ */
+export function formatDue(task: DueFields, today: string, time?: string): string {
+  const state = dueState(task, today, time);
   const d = task.dueDate;
   if (!d) return '';
+  const at = task.dueTime ? ` ${task.dueTime}` : '';
   switch (state) {
     case 'overdue':
-      return `просрочено с ${formatShort(d)}`;
+      return d === today ? `просрочено с ${task.dueTime}` : `просрочено с ${formatShort(d)}`;
     case 'today':
-      return 'сегодня';
+      return `сегодня${at}`;
     case 'tomorrow':
-      return 'завтра';
+      return `завтра${at}`;
     default:
-      return `до ${formatShort(d)}`;
+      return `до ${formatDueDate(d, task.dueTime)}`;
   }
+}
+
+/** Сравнение сроков: раньше — меньше; без времени — в конце дня; без срока — в самом конце. */
+export function compareDue(
+  a: { dueDate: string | null; dueTime?: string | null },
+  b: { dueDate: string | null; dueTime?: string | null },
+): number {
+  if (a.dueDate !== b.dueDate) {
+    if (!a.dueDate) return 1;
+    if (!b.dueDate) return -1;
+    return a.dueDate.localeCompare(b.dueDate);
+  }
+  return (a.dueTime ?? '99:99').localeCompare(b.dueTime ?? '99:99');
 }
 
 const pluralRules = new Intl.PluralRules('ru');

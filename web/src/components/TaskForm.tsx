@@ -32,6 +32,7 @@ export function TaskForm({
   );
   const [assigneeId, setAssigneeId] = useState<number | null>(task ? task.assigneeId : null);
   const [dueDate, setDueDate] = useState(task?.dueDate ?? '');
+  const [dueTime, setDueTime] = useState(task?.dueTime ?? '');
   const [priority, setPriority] = useState<Priority>(task?.priority ?? 'normal');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +41,7 @@ export function TaskForm({
     title !== (task?.title ?? '') ||
     description !== (task?.description ?? '') ||
     dueDate !== (task?.dueDate ?? '') ||
+    dueTime !== (task?.dueTime ?? '') ||
     assigneeId !== (task ? task.assigneeId : null) ||
     priority !== (task?.priority ?? 'normal');
   useTelegramBack(true, () => {
@@ -64,6 +66,8 @@ export function TaskForm({
       directionId,
       assigneeId,
       dueDate: dueDate || null,
+      // Время без даты не бывает; без времени срок — до конца дня.
+      dueTime: (dueDate && dueTime) || null,
       priority,
     };
     try {
@@ -148,7 +152,26 @@ export function TaskForm({
         <div className="form-row">
           <label>
             Срок
-            <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <input
+              type="date"
+              value={dueDate}
+              onChange={(e) => {
+                setDueDate(e.target.value);
+                if (!e.target.value) setDueTime('');
+              }}
+            />
+          </label>
+          <label>
+            Время
+            <input
+              type="time"
+              value={dueTime}
+              disabled={!dueDate}
+              title={
+                dueDate ? 'Необязательно: без времени срок до конца дня' : 'Сначала выберите дату'
+              }
+              onChange={(e) => setDueTime(e.target.value)}
+            />
           </label>
           <label className="check">
             <input

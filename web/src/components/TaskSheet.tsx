@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatDateTime, formatShort } from '../../../shared/dates';
+import { formatDateTime, formatDueDate } from '../../../shared/dates';
 import { can, canMove } from '../../../shared/permissions';
 import {
   type BoardResponse,
@@ -13,7 +13,7 @@ import {
 import { ApiFailure } from '../api/client';
 import { taskApi, useTaskAction, useTaskDetails } from '../api/hooks';
 import { useTelegramBack } from '../tg';
-import { Avatar, colorVar, Due, Tag, Urgent, useLookup } from './bits';
+import { Avatar, colorVar, Due, Tag, Urgent, useLookup, useMskTime } from './bits';
 import { TaskForm } from './TaskForm';
 import { ReasonDialog, useMove } from './useMove';
 
@@ -42,6 +42,7 @@ export function TaskSheet({
   useTelegramBack(true, onClose);
   const members = useLookup(board.members);
   const directions = useLookup(board.directions);
+  const time = useMskTime();
   const { move, dialog } = useMove(me);
   const block = useTaskAction(taskApi.block);
   const unblock = useTaskAction(taskApi.unblock);
@@ -81,7 +82,7 @@ export function TaskSheet({
             <span className={`status status-${task.status}`}>{STATUS_LABEL[task.status]}</span>
             {task.priority === 'urgent' && <Urgent />}
             <Tag direction={direction} />
-            <Due task={task} today={board.today} />
+            <Due task={task} today={board.today} time={time} />
           </div>
         </div>
 
@@ -94,7 +95,7 @@ export function TaskSheet({
           <dt>Постановщик</dt>
           <dd>{name(task.creatorId)}</dd>
           <dt>Срок</dt>
-          <dd>{task.dueDate ? formatShort(task.dueDate) : 'без срока'}</dd>
+          <dd>{task.dueDate ? formatDueDate(task.dueDate, task.dueTime) : 'без срока'}</dd>
           <dt>Создана</dt>
           <dd>{formatDateTime(task.createdAt)}</dd>
           {task.sourceUrl && (
@@ -266,7 +267,9 @@ function describeEvent(
   direction: (id: number) => string,
 ): string {
   const num = (v: string | null) => (v === null ? null : Number(v));
-  const date = (v: string | null) => (v ? formatShort(v) : 'без срока');
+  // «2026-12-05» или «2026-12-05 15:00».
+  const date = (v: string | null) =>
+    v ? formatDueDate(v.slice(0, 10), v.slice(11) || null) : 'без срока';
   switch (e.type) {
     case 'created':
       return 'создал(а) задачу';

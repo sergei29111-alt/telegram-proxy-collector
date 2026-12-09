@@ -85,10 +85,14 @@ export interface Source {
   messageId: number;
 }
 
+/** Срок одной строкой для журнала: «2026-12-05» или «2026-12-05 15:00». */
+const dueValue = (date: string | null, time: string | null) =>
+  date === null ? null : time ? `${date} ${time}` : date;
+
 export function createTask(
   ctx: AppContext,
   actor: Actor,
-  input: CreateTaskInput,
+  input: Omit<CreateTaskInput, 'dueTime'> & { dueTime?: string | null },
   source?: Source,
 ): Task {
   if (!can(actor, 'task.create')) throw forbidden('Наблюдатель не может создавать задачи');
@@ -105,6 +109,8 @@ export function createTask(
         assigneeId: input.assigneeId,
         creatorId: actor.id,
         dueDate: input.dueDate,
+        // Время без даты не бывает.
+        dueTime: input.dueDate ? (input.dueTime ?? null) : null,
         priority: input.priority,
         srcChatId: source?.chatId ?? null,
         srcThreadId: source?.threadId ?? null,
@@ -155,9 +161,17 @@ export function updateTask(
       set.assigneeId = input.assigneeId;
       events.push({ type: 'assignee', from: old.assigneeId, to: input.assigneeId });
     }
-    if (input.dueDate !== undefined && input.dueDate !== old.dueDate) {
-      set.dueDate = input.dueDate;
-      events.push({ type: 'due', from: old.dueDate, to: input.dueDate });
+    const dueDate = input.dueDate !== undefined ? input.dueDate : old.dueDate;
+    const dueTime =
+      dueDate === null ? null : input.dueTime !== undefined ? input.dueTime : old.dueTime;
+    if (dueDate !== old.dueDate || dueTime !== old.dueTime) {
+      set.dueDate = dueDate;
+      set.dueTime = dueTime;
+      events.push({
+        type: 'due',
+        from: dueValue(old.dueDate, old.dueTime),
+        to: dueValue(dueDate, dueTime),
+      });
     }
     if (input.priority !== undefined && input.priority !== old.priority) {
       set.priority = input.priority;

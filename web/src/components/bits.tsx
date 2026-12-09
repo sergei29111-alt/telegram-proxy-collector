@@ -1,5 +1,5 @@
-import type { CSSProperties, ReactNode } from 'react';
-import { dueState, formatDue, formatShort, mskDate } from '../../../shared/dates';
+import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
+import { dueState, formatDue, formatShort, mskDate, mskTime } from '../../../shared/dates';
 import type { Direction, Member, Task } from '../../../shared/types';
 
 export function Avatar({ member, size = 22 }: { member: Member | undefined; size?: number }) {
@@ -35,13 +35,23 @@ export function Tag({ direction }: { direction: Direction | undefined }) {
   );
 }
 
-export function Due({ task, today }: { task: Task; today: string }) {
+/** Время по Москве 'HH:MM', обновляется раз в 30 секунд: срок со временем вовремя становится просроченным. */
+export function useMskTime(): string {
+  const [time, setTime] = useState(() => mskTime(new Date()));
+  useEffect(() => {
+    const id = setInterval(() => setTime(mskTime(new Date())), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  return time;
+}
+
+export function Due({ task, today, time }: { task: Task; today: string; time?: string }) {
   if (task.status === 'done') {
     return task.doneAt ? <span className="due">✓ {formatShort(mskDate(task.doneAt))}</span> : null;
   }
   if (!task.dueDate) return null;
-  const state = dueState(task, today);
-  return <span className={`due due-${state}`}>{formatDue(task, today)}</span>;
+  const state = dueState(task, today, time);
+  return <span className={`due due-${state}`}>{formatDue(task, today, time)}</span>;
 }
 
 export function Urgent() {

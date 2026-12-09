@@ -1,5 +1,5 @@
 // Тексты бота собираются чистыми функциями (правило из CLAUDE.md).
-import { formatShort } from '../../shared/dates.js';
+import { formatDueDate } from '../../shared/dates.js';
 
 export function startReply(): string {
   return 'Бот работает';
@@ -65,6 +65,7 @@ export interface TaskCardInfo {
   direction: string;
   assignee: string | null;
   dueDate: string | null;
+  dueTime: string | null;
   urgent: boolean;
 }
 
@@ -73,7 +74,7 @@ export function taskMetaLine(t: TaskCardInfo): string {
   return [
     t.direction,
     t.assignee,
-    t.dueDate && `до ${formatShort(t.dueDate)}`,
+    t.dueDate && `до ${formatDueDate(t.dueDate, t.dueTime)}`,
     t.urgent && 'срочно',
   ]
     .filter(Boolean)

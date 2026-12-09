@@ -8,6 +8,8 @@ export interface CardProps {
   task: Task;
   me: Me;
   today: string;
+  /** Сейчас по Москве, 'HH:MM'. */
+  time?: string;
   direction: Direction | undefined;
   assignee: Member | undefined;
   onOpen: (task: Task) => void;
@@ -46,7 +48,7 @@ export function Card(props: CardProps) {
         {task.priority === 'urgent' && <Urgent />}
         <Tag direction={direction} />
         <Avatar member={assignee} />
-        <Due task={task} today={today} />
+        <Due task={task} today={today} time={props.time} />
         {task.sourceUrl && (
           <a
             className="link"

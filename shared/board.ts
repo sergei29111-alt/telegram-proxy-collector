@@ -1,5 +1,5 @@
 // Доска: что показывать, фильтры, сортировка и счётчики. Те же функции использует бот.
-import { addDays, dueState, isOverdue, mskDate } from './dates.js';
+import { addDays, compareDue, dueState, isOverdue, mskDate } from './dates.js';
 import type { Status, Task } from './types.js';
 
 export const DEFAULT_DONE_VISIBLE_DAYS = 7;
@@ -41,28 +41,27 @@ export function filterTasks<T extends Task>(tasks: T[], f: BoardFilter, meId: nu
 
 /**
  * Порядок в колонке: срочные, просроченные, по сроку, по дате создания; без срока — в конце.
- * В «Готово» — свежие сверху.
+ * В «Готово» — свежие сверху. `time` — сейчас по Москве, 'HH:MM'.
  */
-export function compareTasks(a: Task, b: Task, today: string): number {
+export function compareTasks(a: Task, b: Task, today: string, time?: string): number {
   if (a.status === 'done' && b.status === 'done') {
     return (b.doneAt ?? '').localeCompare(a.doneAt ?? '') || b.id - a.id;
   }
   const urgent = Number(b.priority === 'urgent') - Number(a.priority === 'urgent');
   if (urgent) return urgent;
-  const overdue = Number(isOverdue(b, today)) - Number(isOverdue(a, today));
+  const overdue = Number(isOverdue(b, today, time)) - Number(isOverdue(a, today, time));
   if (overdue) return overdue;
-  if (a.dueDate !== b.dueDate) {
-    if (!a.dueDate) return 1;
-    if (!b.dueDate) return -1;
-    return a.dueDate.localeCompare(b.dueDate);
-  }
-  return a.createdAt.localeCompare(b.createdAt) || a.id - b.id;
+  return compareDue(a, b) || a.createdAt.localeCompare(b.createdAt) || a.id - b.id;
 }
 
-export function columns<T extends Task>(tasks: T[], today: string): Record<Status, T[]> {
+export function columns<T extends Task>(
+  tasks: T[],
+  today: string,
+  time?: string,
+): Record<Status, T[]> {
   const cols: Record<Status, T[]> = { new: [], in_progress: [], review: [], done: [] };
   for (const t of tasks) cols[t.status].push(t);
-  for (const list of Object.values(cols)) list.sort((a, b) => compareTasks(a, b, today));
+  for (const list of Object.values(cols)) list.sort((a, b) => compareTasks(a, b, today, time));
   return cols;
 }
 
@@ -78,12 +77,12 @@ export interface Counters {
 }
 
 /** Счётчики по уже отфильтрованным задачам доски. */
-export function counters(tasks: Task[], today: string): Counters {
+export function counters(tasks: Task[], today: string, time?: string): Counters {
   const byStatus: Record<Status, number> = { new: 0, in_progress: 0, review: 0, done: 0 };
   let overdue = 0;
   for (const t of tasks) {
     byStatus[t.status]++;
-    if (dueState(t, today) === 'overdue') overdue++;
+    if (dueState(t, today, time) === 'overdue') overdue++;
   }
   return {
     open: byStatus.new + byStatus.in_progress + byStatus.review,

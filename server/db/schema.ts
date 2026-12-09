@@ -116,6 +116,8 @@ export const tasks = sqliteTable(
       .notNull()
       .references(() => members.id),
     dueDate: text('due_date'),
+    /** 'HH:MM' по Москве; null — до конца дня. */
+    dueTime: text('due_time'),
     priority: text('priority', { enum: ['normal', 'urgent'] })
       .notNull()
       .default('normal'),

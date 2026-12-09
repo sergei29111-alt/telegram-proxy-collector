@@ -1,7 +1,7 @@
 // Дайджест и недельная сводка: выборка из базы и отправка в топики группы.
 import { and, eq, gte, isNull, lte, ne } from 'drizzle-orm';
 import { InlineKeyboard } from 'grammy';
-import { mskMidnightUtc, todayMsk } from '../../shared/dates.js';
+import { mskMidnightUtc, mskTime, todayMsk } from '../../shared/dates.js';
 import { boardLink } from '../bot/links.js';
 import { digestParts, type ReportTask, weeklyParts, weekStartOf } from '../bot/reports.js';
 import { OPEN_BOARD_BUTTON } from '../bot/texts.js';
@@ -19,6 +19,7 @@ export function openReportTasks(ctx: AppContext): ReportTask[] {
       directionId: tasks.directionId,
       assignee: members.displayName,
       dueDate: tasks.dueDate,
+      dueTime: tasks.dueTime,
       status: tasks.status,
       isBlocked: tasks.isBlocked,
       blockedReason: tasks.blockedReason,
@@ -31,7 +32,8 @@ export function openReportTasks(ctx: AppContext): ReportTask[] {
 }
 
 export function buildDigest(ctx: AppContext): string[] {
-  return digestParts(openReportTasks(ctx), todayMsk(ctx.now()), ctx.config.BOT_USERNAME);
+  const now = ctx.now();
+  return digestParts(openReportTasks(ctx), todayMsk(now), ctx.config.BOT_USERNAME, mskTime(now));
 }
 
 export function buildWeekly(ctx: AppContext): string[] {
@@ -51,6 +53,7 @@ export function buildWeekly(ctx: AppContext): string[] {
     .all();
   return weeklyParts({
     today,
+    time: mskTime(now),
     directions: activeDirections(ctx),
     done,
     open: openReportTasks(ctx),

@@ -14,6 +14,10 @@ const title = z
 const description = z.string().max(5000, 'Описание — не длиннее 5000 символов');
 
 const dueDate = z.string().refine(isDateString, 'Срок — дата в формате ГГГГ-ММ-ДД').nullable();
+const dueTime = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Время срока — в формате ЧЧ:ММ')
+  .nullable();
 
 const reason = z
   .string({ error: 'Укажите причину' })
@@ -27,6 +31,7 @@ export const CreateTaskInput = z.object({
   directionId: id,
   assigneeId: id.nullable().default(null),
   dueDate: dueDate.default(null),
+  dueTime: dueTime.default(null),
   priority: z.enum(PRIORITIES).default('normal'),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
@@ -39,6 +44,7 @@ export const UpdateTaskInput = z
     directionId: id.optional(),
     assigneeId: id.nullable().optional(),
     dueDate: dueDate.optional(),
+    dueTime: dueTime.optional(),
     priority: z.enum(PRIORITIES).optional(),
   })
   .strict();
