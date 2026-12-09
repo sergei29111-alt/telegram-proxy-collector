@@ -35,9 +35,13 @@ export function registerBoard(bot: Bot, config: BoardConfig): void {
 
 /** Команды и кнопка меню в личке. Повторный вызов ничего не ломает. */
 export async function setupBot(api: Api, config: BoardConfig): Promise<void> {
-  await api.setMyCommands([{ command: 'board', description: 'Открыть доску' }], {
-    scope: { type: 'all_group_chats' },
-  });
+  await api.setMyCommands(
+    [
+      { command: 'task', description: 'Создать задачу (ответом на сообщение)' },
+      { command: 'board', description: 'Открыть доску' },
+    ],
+    { scope: { type: 'all_group_chats' } },
+  );
   await api.setMyCommands(
     [
       { command: 'start', description: 'Начать' },

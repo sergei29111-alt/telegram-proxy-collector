@@ -1,4 +1,5 @@
 // Тексты бота собираются чистыми функциями (правило из CLAUDE.md).
+import { formatShort } from '../../shared/dates.js';
 
 export function startReply(): string {
   return 'Бот работает';
@@ -45,3 +46,49 @@ export function boardButtonText(): string {
 }
 
 export const OPEN_BOARD_BUTTON = 'Открыть доску';
+
+// ── Задачи из сообщений группы ──
+
+export const NO_RIGHTS_TEXT = 'Нет прав создавать задачи';
+export const IGNORED_TOPIC_TEXT = 'В этом топике задачи не создаются';
+
+export function taskHintText(): string {
+  return [
+    'Напишите задачу после команды или ответьте командой на сообщение. Например:',
+    '/task @dasha инфографика для 3 новых SKU до 05.12 срочно',
+  ].join('\n');
+}
+
+export interface TaskCardInfo {
+  id: number;
+  title: string;
+  direction: string;
+  assignee: string | null;
+  dueDate: string | null;
+  urgent: boolean;
+}
+
+/** «Инфографика · Даша · до 05.12 · срочно» */
+export function taskMetaLine(t: TaskCardInfo): string {
+  return [
+    t.direction,
+    t.assignee,
+    t.dueDate && `до ${formatShort(t.dueDate)}`,
+    t.urgent && 'срочно',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+export function taskCreatedText(t: TaskCardInfo, unknownMention: string | null = null): string {
+  const lines = [`Задача #${t.id} создана: ${t.title}`, taskMetaLine(t)];
+  if (unknownMention) lines.push(`${unknownMention} нет на доске`);
+  return lines.join('\n');
+}
+
+export function taskCanceledText(t: Pick<TaskCardInfo, 'id' | 'title'>): string {
+  return `Задача #${t.id} отменена: ${t.title}`;
+}
+
+export const OPEN_TASK_BUTTON = 'Открыть';
+export const CANCEL_TASK_BUTTON = 'Отменить';

@@ -5,6 +5,7 @@ import { HttpsProxyAgent } from 'https-proxy-agent';
 import type { Config } from '../config.js';
 import type { AppContext } from '../context.js';
 import { registerBoard } from './board.js';
+import { registerGroupTasks } from './group-tasks.js';
 import { registerLogin } from './login.js';
 import { startReply } from './texts.js';
 
@@ -33,6 +34,7 @@ export function createBot(
   if (ctx) {
     registerLogin(bot, ctx);
     registerBoard(bot, ctx.config);
+    registerGroupTasks(bot, ctx);
   }
   bot.command('start', (c) => c.reply(startReply()));
 
