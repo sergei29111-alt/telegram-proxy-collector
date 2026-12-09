@@ -129,6 +129,15 @@ export const tasks = sqliteTable(
     srcChatId: integer('src_chat_id'),
     srcThreadId: integer('src_thread_id'),
     srcMessageId: integer('src_message_id'),
+    // Закреплённое решение (добавлено 09.12): из группы по #решение / #выполнено или
+    // отмеченный комментарий на доске. У комментария нет сообщения в Telegram.
+    solutionKind: text('solution_kind', { enum: ['solution', 'done'] }),
+    solutionText: text('solution_text'),
+    solutionChatId: integer('solution_chat_id'),
+    solutionThreadId: integer('solution_thread_id'),
+    solutionMessageId: integer('solution_message_id'),
+    solutionBy: integer('solution_by'),
+    solutionAt: text('solution_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
     doneAt: text('done_at'),

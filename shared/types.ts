@@ -72,6 +72,31 @@ export interface Direction {
   archivedAt: string | null;
 }
 
+export const SOLUTION_KINDS = ['solution', 'done'] as const;
+export type SolutionKind = (typeof SOLUTION_KINDS)[number];
+
+export const SOLUTION_LABEL: Record<SolutionKind, string> = {
+  solution: 'Решение',
+  done: 'Выполнено',
+};
+
+/** Начало служебных заметок о закреплении: такие комментарии закрепить нельзя. */
+export const PIN_NOTE_PREFIX = '📌 ';
+
+export function canPinNote(note: string | null): note is string {
+  return !!note && !note.startsWith(PIN_NOTE_PREFIX);
+}
+
+/** Закреплённое решение задачи. */
+export interface TaskSolution {
+  kind: SolutionKind;
+  text: string;
+  /** Ссылка на сообщение в Telegram; у отмеченного комментария — null. */
+  url: string | null;
+  byId: number | null;
+  at: string;
+}
+
 export interface Task {
   id: number;
   title: string;
@@ -87,6 +112,7 @@ export interface Task {
   isBlocked: boolean;
   blockedReason: string | null;
   sourceUrl: string | null;
+  solution: TaskSolution | null;
   createdAt: string;
   updatedAt: string;
   doneAt: string | null;

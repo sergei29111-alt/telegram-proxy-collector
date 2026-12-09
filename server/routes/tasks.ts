@@ -4,6 +4,7 @@ import {
   BlockInput,
   CommentInput,
   CreateTaskInput,
+  SolutionInput,
   StatusInput,
   UpdateTaskInput,
 } from '../../shared/schemas.js';
@@ -14,9 +15,11 @@ import {
   addComment,
   blockTask,
   changeStatus,
+  clearSolution,
   createTask,
   deleteTask,
   getTaskDetails,
+  pinComment,
   unblockTask,
   updateTask,
 } from '../services/tasks.js';
@@ -53,6 +56,16 @@ export async function taskRoutes(app: FastifyInstance, { ctx }: { ctx: AppContex
     const { text } = parse(CommentInput, req.body);
     return addComment(ctx, me(req), taskId(req.params), text);
   });
+
+  // Закрепить комментарий как «Решение» или «Выполнено».
+  app.post('/api/tasks/:id/solution', async (req) => {
+    const { commentId, kind } = parse(SolutionInput, req.body);
+    return pinComment(ctx, me(req), taskId(req.params), commentId, kind).task;
+  });
+
+  app.delete('/api/tasks/:id/solution', async (req) =>
+    clearSolution(ctx, me(req), taskId(req.params)),
+  );
 
   app.delete('/api/tasks/:id', async (req) => {
     deleteTask(ctx, me(req), taskId(req.params));

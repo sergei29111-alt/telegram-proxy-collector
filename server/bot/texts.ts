@@ -1,5 +1,6 @@
 // Тексты бота собираются чистыми функциями (правило из CLAUDE.md).
 import { formatDueDate } from '../../shared/dates.js';
+import { SOLUTION_LABEL, type SolutionKind, type Status } from '../../shared/types.js';
 
 export function startReply(): string {
   return 'Бот работает';
@@ -204,4 +205,28 @@ export function dueTomorrowText(t: TaskCardInfo): string {
   return [`Завтра срок задачи #${t.id}: ${t.title}`, taskMetaLine({ ...t, assignee: null })].join(
     '\n',
   );
+}
+
+// ── Решение и «Выполнено» ──
+
+export function solutionAttachedText(
+  t: { id: number; title: string },
+  kind: SolutionKind,
+  moved: Status | null,
+): string {
+  const lines = [`📌 ${SOLUTION_LABEL[kind]} — задача #${t.id}: ${t.title}`];
+  if (moved === 'review') lines.push('Задача отправлена на проверку постановщику');
+  if (moved === 'done') lines.push('Задача закрыта');
+  return lines.join('\n');
+}
+
+export function solutionHintText(): string {
+  return [
+    'Ответьте на сообщение задачи и напишите #решение или #выполнено с текстом, файлом или ссылкой.',
+    'Можно указать номер задачи: #решение #123 текст',
+  ].join('\n');
+}
+
+export function taskNotFoundText(id: number): string {
+  return `Задачи #${id} нет на доске`;
 }

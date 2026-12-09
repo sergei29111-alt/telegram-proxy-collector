@@ -12,6 +12,7 @@ import type {
   BoardResponse,
   Me,
   Settings,
+  SolutionKind,
   Task,
   TaskDetails,
 } from '../../../shared/types';
@@ -153,6 +154,9 @@ export const taskApi = {
   unblock: (id: number) => api<Task>(`/api/tasks/${id}/unblock`, 'POST'),
   comment: (id: number, v: { text: string }) => api<Task>(`/api/tasks/${id}/comments`, 'POST', v),
   remove: (id: number) => api<unknown>(`/api/tasks/${id}`, 'DELETE'),
+  pin: (id: number, v: { commentId: number; kind: SolutionKind }) =>
+    api<Task>(`/api/tasks/${id}/solution`, 'POST', v),
+  unpin: (id: number) => api<Task>(`/api/tasks/${id}/solution`, 'DELETE'),
 };
 
 export function useArchive(q: string, direction: number | null) {

@@ -3,7 +3,17 @@
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { can, canMove, moveDeniedMessage, returnNeedsNote } from '../../shared/permissions.js';
 import type { CreateTaskInput, StatusInput, UpdateTaskInput } from '../../shared/schemas.js';
-import type { Actor, EventType, Task, TaskDetails } from '../../shared/types.js';
+import {
+  type Actor,
+  canPinNote,
+  type EventType,
+  PIN_NOTE_PREFIX,
+  SOLUTION_LABEL,
+  type SolutionKind,
+  type Status,
+  type Task,
+  type TaskDetails,
+} from '../../shared/types.js';
 import type { AppContext } from '../context.js';
 import type { Db } from '../db/client.js';
 import { directions, members, type TaskRow, taskEvents, tasks } from '../db/schema.js';
@@ -283,6 +293,112 @@ export function addComment(ctx: AppContext, actor: Actor, id: number, text: stri
   });
   ctx.version.bump();
   return toTask(row);
+}
+
+export interface SolutionInput {
+  kind: SolutionKind;
+  text: string;
+  /** Сообщение в Telegram; для отмеченного комментария — нет. */
+  source?: Source;
+  /** Запись в журнал вместо текста решения (для комментария, который уже есть в журнале). */
+  journalNote?: string;
+}
+
+export interface SolutionResult {
+  task: Task;
+  /** Куда «Выполнено» перевело задачу; null — статус не менялся. */
+  moved: Status | null;
+}
+
+/**
+ * Закрепить решение. «Выполнено» вдобавок двигает задачу: постановщик или владелец сразу
+ * закрывают её, остальные отправляют на проверку.
+ */
+export function attachSolution(
+  ctx: AppContext,
+  actor: Actor,
+  id: number,
+  input: SolutionInput,
+): SolutionResult {
+  requireWrite(actor);
+  const at = ctx.now().toISOString();
+  const label = SOLUTION_LABEL[input.kind];
+  const result = ctx.db.transaction((tx) => {
+    const old = loadTask(tx, id);
+    const note = input.journalNote ?? (input.text ? `${label}: ${input.text}` : label);
+    writeEvents(tx, id, actor.id, at, [{ type: 'comment', note: note.slice(0, 2000) }]);
+    const set: Partial<TaskRow> = {
+      solutionKind: input.kind,
+      solutionText: input.text.slice(0, 2000),
+      solutionChatId: input.source?.chatId ?? null,
+      solutionThreadId: input.source?.threadId ?? null,
+      solutionMessageId: input.source?.messageId ?? null,
+      solutionBy: actor.id,
+      solutionAt: at,
+    };
+    return changed(save(tx, old, set, at), old);
+  });
+  let task = finish(ctx, actor, result);
+  let moved: Status | null = null;
+  if (input.kind === 'done' && task.status !== 'done') {
+    const to: Status | null = canMove(actor, task, 'done')
+      ? 'done'
+      : task.status !== 'review'
+        ? 'review'
+        : null;
+    if (to) {
+      task = changeStatus(ctx, actor, id, { status: to });
+      moved = to;
+    }
+  }
+  return { task, moved };
+}
+
+export function clearSolution(ctx: AppContext, actor: Actor, id: number): Task {
+  requireWrite(actor);
+  const at = ctx.now().toISOString();
+  const result = ctx.db.transaction((tx) => {
+    const old = loadTask(tx, id);
+    if (!old.solutionKind) return unchanged(old);
+    const label = SOLUTION_LABEL[old.solutionKind];
+    writeEvents(tx, id, actor.id, at, [
+      { type: 'comment', note: `${PIN_NOTE_PREFIX}«${label}» откреплено` },
+    ]);
+    const set: Partial<TaskRow> = {
+      solutionKind: null,
+      solutionText: null,
+      solutionChatId: null,
+      solutionThreadId: null,
+      solutionMessageId: null,
+      solutionBy: null,
+      solutionAt: null,
+    };
+    return changed(save(tx, old, set, at), old);
+  });
+  return finish(ctx, actor, result);
+}
+
+/** Закрепить комментарий из журнала как решение. */
+export function pinComment(
+  ctx: AppContext,
+  actor: Actor,
+  id: number,
+  commentId: number,
+  kind: SolutionKind,
+): SolutionResult {
+  const event = ctx.db
+    .select()
+    .from(taskEvents)
+    .where(and(eq(taskEvents.id, commentId), eq(taskEvents.taskId, id)))
+    .get();
+  if (event?.type !== 'comment' || !canPinNote(event.note)) {
+    throw new ApiError('VALIDATION', 'Закрепить можно только комментарий этой задачи');
+  }
+  return attachSolution(ctx, actor, id, {
+    kind,
+    text: event.note,
+    journalNote: `${PIN_NOTE_PREFIX}Комментарий закреплён как «${SOLUTION_LABEL[kind]}»`,
+  });
 }
 
 export function deleteTask(ctx: AppContext, actor: Actor, id: number): void {

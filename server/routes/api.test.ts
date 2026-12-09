@@ -103,6 +103,51 @@ describe('API', () => {
     expect(extra.body.error.code).toBe('VALIDATION');
   });
 
+  it('комментарий закрепляется как решение и открепляется', async () => {
+    const t = (await call(ALICE, 'POST', '/api/tasks', newTask)).body;
+    await call(BOB, 'POST', `/api/tasks/${t.id}/comments`, { text: 'Сделал, файлы в папке' });
+    const events = (await call(BOB, 'GET', `/api/tasks/${t.id}`)).body.events;
+    const comment = events.find((e: { type: string }) => e.type === 'comment');
+
+    const denied = await call(VIEWER, 'POST', `/api/tasks/${t.id}/solution`, {
+      commentId: comment.id,
+      kind: 'solution',
+    });
+    expect(denied.status).toBe(403);
+    const notComment = await call(BOB, 'POST', `/api/tasks/${t.id}/solution`, {
+      commentId: events[0].id,
+      kind: 'solution',
+    });
+    expect(notComment.body.error.message).toBe('Закрепить можно только комментарий этой задачи');
+
+    const pinned = await call(BOB, 'POST', `/api/tasks/${t.id}/solution`, {
+      commentId: comment.id,
+      kind: 'done',
+    });
+    expect(pinned.body).toMatchObject({
+      status: 'review',
+      solution: { kind: 'done', text: 'Сделал, файлы в папке', url: null, byId: BOB },
+    });
+    const cleared = await call(BOB, 'DELETE', `/api/tasks/${t.id}/solution`, {});
+    expect(cleared.body.solution).toBeNull();
+    const notes = (await call(BOB, 'GET', `/api/tasks/${t.id}`)).body.events
+      .filter((e: { type: string }) => e.type === 'comment')
+      .map((e: { note: string }) => e.note);
+    expect(notes).toEqual([
+      'Сделал, файлы в папке',
+      '📌 Комментарий закреплён как «Выполнено»',
+      '📌 «Выполнено» откреплено',
+    ]);
+    const service = (await call(BOB, 'GET', `/api/tasks/${t.id}`)).body.events.find(
+      (e: { note: string | null }) => e.note?.startsWith('📌'),
+    );
+    const pinService = await call(BOB, 'POST', `/api/tasks/${t.id}/solution`, {
+      commentId: service.id,
+      kind: 'solution',
+    });
+    expect(pinService.body.error.message).toBe('Закрепить можно только комментарий этой задачи');
+  });
+
   it('конфликт версии — 409', async () => {
     const t = (await call(ALICE, 'POST', '/api/tasks', newTask)).body;
     await call(BOB, 'PATCH', `/api/tasks/${t.id}`, { expectedVersion: 1, title: 'Б' });

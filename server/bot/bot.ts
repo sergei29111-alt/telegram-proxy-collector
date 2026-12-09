@@ -9,6 +9,7 @@ import { registerBoard } from './board.js';
 import { registerCommands } from './commands.js';
 import { registerGroupTasks } from './group-tasks.js';
 import { registerLogin } from './login.js';
+import { registerSolutions } from './solutions.js';
 import { registerTaskButtons } from './task-buttons.js';
 import { startReply } from './texts.js';
 
@@ -38,6 +39,7 @@ export function createBot(
     registerLogin(bot, ctx);
     registerBoard(bot, ctx.config);
     registerGroupTasks(bot, ctx);
+    registerSolutions(bot, ctx);
     registerTaskButtons(bot, ctx);
     registerAccess(bot, ctx);
     registerCommands(bot, ctx);

@@ -17,6 +17,16 @@ export function toTask(r: TaskRow): Task {
     isBlocked: r.isBlocked,
     blockedReason: r.blockedReason,
     sourceUrl: messageLink(r.srcChatId, r.srcThreadId, r.srcMessageId),
+    solution:
+      r.solutionKind && r.solutionAt
+        ? {
+            kind: r.solutionKind,
+            text: r.solutionText ?? '',
+            url: messageLink(r.solutionChatId, r.solutionThreadId, r.solutionMessageId),
+            byId: r.solutionBy,
+            at: r.solutionAt,
+          }
+        : null,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     doneAt: r.doneAt,

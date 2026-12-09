@@ -91,7 +91,7 @@ export function isDefaultDirection(ctx: AppContext, directionId: number): boolea
 }
 
 /** Отправить служебный ответ и удалить его через минуту. */
-async function serviceReply(c: Context, msg: Message, text: string, ttlMs: number) {
+export async function serviceReply(c: Context, msg: Message, text: string, ttlMs: number) {
   const sent = await c.reply(text, {
     reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
   });

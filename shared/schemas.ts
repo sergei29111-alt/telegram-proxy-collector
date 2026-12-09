@@ -1,7 +1,7 @@
 // zod-схемы запросов API. Общие для сервера и фронта; тексты ошибок — по-русски.
 import { z } from 'zod';
 import { isDateString } from './dates.js';
-import { PRIORITIES, ROLES, STATUSES } from './types.js';
+import { PRIORITIES, ROLES, SOLUTION_KINDS, STATUSES } from './types.js';
 
 const id = z.number({ error: 'Нужен числовой ID' }).int().positive();
 
@@ -35,6 +35,11 @@ export const CreateTaskInput = z.object({
   priority: z.enum(PRIORITIES).default('normal'),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
+
+export const SolutionInput = z.object({
+  commentId: z.number().int().positive(),
+  kind: z.enum(SOLUTION_KINDS, { error: 'Неизвестная пометка' }),
+});
 
 export const UpdateTaskInput = z
   .object({

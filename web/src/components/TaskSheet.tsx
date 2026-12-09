@@ -3,7 +3,10 @@ import { formatDateTime, formatDueDate } from '../../../shared/dates';
 import { can, canMove } from '../../../shared/permissions';
 import {
   type BoardResponse,
+  canPinNote,
   type Me,
+  SOLUTION_LABEL,
+  type SolutionKind,
   STATUS_LABEL,
   STATUSES,
   type Status,
@@ -48,6 +51,8 @@ export function TaskSheet({
   const unblock = useTaskAction(taskApi.unblock);
   const comment = useTaskAction(taskApi.comment);
   const remove = useTaskAction(taskApi.remove);
+  const pin = useTaskAction(taskApi.pin);
+  const unpin = useTaskAction(taskApi.unpin);
   const [editing, setEditing] = useState(false);
   const [blocking, setBlocking] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -112,6 +117,32 @@ export function TaskSheet({
 
         {task.description && <p className="description">{task.description}</p>}
         {task.isBlocked && <div className="block">⛔ ждёт: {task.blockedReason}</div>}
+        {task.solution && (
+          <div className="solution">
+            <div className="journal-head">
+              <b>📌 {SOLUTION_LABEL[task.solution.kind]}</b>
+              <span className="muted">
+                {name(task.solution.byId)} · {formatDateTime(task.solution.at)}
+              </span>
+              {writable && (
+                <button
+                  type="button"
+                  className="btn btn-small solution-unpin"
+                  disabled={unpin.isPending}
+                  onClick={() => unpin.mutate({ id, vars: undefined })}
+                >
+                  Открепить
+                </button>
+              )}
+            </div>
+            {task.solution.text && <div className="solution-text">{task.solution.text}</div>}
+            {task.solution.url && (
+              <a className="link" href={task.solution.url} target="_blank" rel="noreferrer">
+                Открыть сообщение в Telegram
+              </a>
+            )}
+          </div>
+        )}
 
         {writable && (
           <div className="sheet-actions">
@@ -181,6 +212,26 @@ export function TaskSheet({
                 <div className="journal-head">
                   <b>{e.actorId === null ? 'Система' : name(e.actorId)}</b>
                   <span className="muted">{formatDateTime(e.at)}</span>
+                  {writable && e.type === 'comment' && canPinNote(e.note) && (
+                    <span className="journal-pin">
+                      {(['solution', 'done'] as SolutionKind[]).map((kind) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          className="btn btn-small"
+                          title={
+                            kind === 'done'
+                              ? 'Закрепить и отправить на проверку (постановщик — сразу закрыть)'
+                              : 'Закрепить как решение'
+                          }
+                          disabled={pin.isPending}
+                          onClick={() => pin.mutate({ id, vars: { commentId: e.id, kind } })}
+                        >
+                          {SOLUTION_LABEL[kind]}
+                        </button>
+                      ))}
+                    </span>
+                  )}
                 </div>
                 <div>{describeEvent(e, name, (d) => directions.get(d)?.name ?? `#${d}`)}</div>
                 {e.note && e.type !== 'comment' && e.type !== 'blocked' && (

@@ -15,6 +15,13 @@
       "when": 1796825740011,
       "tag": "0001_due_time",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796826304021,
+      "tag": "0002_task_solution",
+      "breakpoints": true
     }
   ]
 }

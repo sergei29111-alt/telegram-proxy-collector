@@ -522,6 +522,27 @@ textarea {
   border-radius: 8px;
   margin-top: 3px;
 }
+.solution {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--link) 35%, transparent);
+  background: color-mix(in srgb, var(--link) 7%, transparent);
+  display: grid;
+  gap: 4px;
+}
+.solution-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.solution-unpin,
+.journal-pin {
+  margin-left: auto;
+}
+.journal-pin {
+  display: inline-flex;
+  gap: 4px;
+}
 .comment-form {
   display: grid;
   gap: 6px;

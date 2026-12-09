@@ -29,6 +29,7 @@ function task(p: Partial<Task> = {}): Task {
     isBlocked: false,
     blockedReason: null,
     sourceUrl: null,
+    solution: null,
     createdAt: `2026-12-01T10:00:${String(seq % 60).padStart(2, '0')}.000Z`,
     updatedAt: '2026-12-01T10:00:00.000Z',
     doneAt: null,
