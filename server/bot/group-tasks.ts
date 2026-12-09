@@ -1,6 +1,6 @@
 // Задача из сообщения группы (раздел 8 плана): /task, /задача, #задача.
 // Сообщения без триггера бот не сохраняет и не пишет в лог: обработчик сразу отдаёт их дальше.
-import { and, eq, isNull, ne } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { type Api, type Bot, type Context, InlineKeyboard } from 'grammy';
 import type { Message, MessageEntity } from 'grammy/types';
 import { todayMsk } from '../../shared/dates.js';
@@ -8,9 +8,10 @@ import { cleanTitle, parseTaskText } from '../../shared/parse-task-text.js';
 import { can } from '../../shared/permissions.js';
 import type { Task } from '../../shared/types.js';
 import type { AppContext } from '../context.js';
-import { type DirectionRow, directions, type MemberRow, members } from '../db/schema.js';
+import { directions, members } from '../db/schema.js';
 import { ApiError } from '../errors.js';
 import { getSettings } from '../services/settings.js';
+import { activeDirections, cardInfo, findMember } from '../services/task-info.js';
 import { createTask } from '../services/tasks.js';
 import { taskAppLink } from './links.js';
 import {
@@ -18,7 +19,6 @@ import {
   IGNORED_TOPIC_TEXT,
   NO_RIGHTS_TEXT,
   OPEN_TASK_BUTTON,
-  type TaskCardInfo,
   taskCreatedText,
   taskHintText,
 } from './texts.js';
@@ -62,19 +62,6 @@ export function repliedMessage(msg: Message): Message | null {
   return r;
 }
 
-export function activeDirections(ctx: AppContext): DirectionRow[] {
-  return ctx.db
-    .select()
-    .from(directions)
-    .where(isNull(directions.archivedAt))
-    .orderBy(directions.sortOrder, directions.id)
-    .all();
-}
-
-export function findMember(ctx: AppContext, id: number): MemberRow | undefined {
-  return ctx.db.select().from(members).where(eq(members.id, id)).get();
-}
-
 /** Кого можно назначить из текста: активные участники, кроме наблюдателей. */
 function assignable(ctx: AppContext) {
   return ctx.db
@@ -82,23 +69,6 @@ function assignable(ctx: AppContext) {
     .from(members)
     .where(and(eq(members.isActive, true), ne(members.role, 'viewer')))
     .all();
-}
-
-export function cardInfo(ctx: AppContext, task: Task): TaskCardInfo {
-  const direction = ctx.db
-    .select()
-    .from(directions)
-    .where(eq(directions.id, task.directionId))
-    .get();
-  const assignee = task.assigneeId ? findMember(ctx, task.assigneeId) : undefined;
-  return {
-    id: task.id,
-    title: task.title,
-    direction: direction?.name ?? '—',
-    assignee: assignee?.displayName ?? null,
-    dueDate: task.dueDate,
-    urgent: task.priority === 'urgent',
-  };
 }
 
 /** [Открыть] [Отменить] и, если направление «Прочее», кнопки выбора направления. */

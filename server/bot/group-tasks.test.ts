@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { directions, members, tasks } from '../db/schema.js';
 import { SEED_DIRECTIONS } from '../db/seed.js';
+import { flushNotifications } from '../services/notify.js';
 import { getTaskDetails } from '../services/tasks.js';
 import { ALICE, BOB, OWNER, VIEWER } from '../test-utils.js';
 import { triggerLength } from './group-tasks.js';
@@ -65,7 +66,15 @@ describe('задача из сообщения', () => {
     });
     expect(dirName(t, task?.directionId ?? 0)).toBe('Инфографика');
 
-    const [reply] = t.sent();
+    await flushNotifications();
+    // В группу — ответ, Борису — одно личное сообщение о назначении.
+    expect(
+      t
+        .sent()
+        .map((c) => c.payload.chat_id)
+        .sort(),
+    ).toEqual([GROUP, BOB]);
+    const reply = t.sent().find((c) => c.payload.chat_id === GROUP);
     expect(reply?.payload).toMatchObject({
       chat_id: GROUP,
       message_thread_id: 12,

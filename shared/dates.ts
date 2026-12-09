@@ -101,3 +101,19 @@ export function plural(n: number, forms: [one: string, few: string, many: string
 export function mskMidnightUtc(date: string): string {
   return new Date(`${date}T00:00:00+03:00`).toISOString();
 }
+
+/** Время 'HH:MM' по Москве. */
+export function mskTime(at: Date): string {
+  return timeFmt.format(at);
+}
+
+/** Время 'HH:MM' в промежутке [from, to). Промежуток может переходить через полночь: 21:00–09:00. */
+export function inTimeRange(time: string, from: string, to: string): boolean {
+  if (from === to) return false;
+  return from < to ? time >= from && time < to : time >= from || time < to;
+}
+
+/** День недели даты 'YYYY-MM-DD': 0 — воскресенье, 1 — понедельник. */
+export function weekdayOf(date: string): number {
+  return new Date(`${date}T00:00:00Z`).getUTCDay();
+}

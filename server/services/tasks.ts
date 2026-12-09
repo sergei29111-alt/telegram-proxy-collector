@@ -9,6 +9,7 @@ import type { Db } from '../db/client.js';
 import { directions, members, type TaskRow, taskEvents, tasks } from '../db/schema.js';
 import { ApiError, forbidden, notFound } from '../errors.js';
 import { toEvent, toTask } from './mappers.js';
+import { taskChanged } from './notify.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -117,7 +118,9 @@ export function createTask(
     return created;
   });
   ctx.version.bump();
-  return toTask(row);
+  const task = toTask(row);
+  taskChanged(ctx, { actorId: actor.id, before: null, after: task });
+  return task;
 }
 
 export function updateTask(
@@ -162,18 +165,27 @@ export function updateTask(
     }
     if (events.length === 0) return unchanged(old);
     writeEvents(tx, id, actor.id, at, events);
-    return changed(save(tx, old, set, at));
+    return changed(save(tx, old, set, at), old);
   });
-  if (result.changed) ctx.version.bump();
-  return toTask(result.row);
+  return finish(ctx, actor, result);
 }
 
 interface Result {
   row: TaskRow;
+  old: TaskRow;
   changed: boolean;
 }
-const changed = (row: TaskRow): Result => ({ row, changed: true });
-const unchanged = (row: TaskRow): Result => ({ row, changed: false });
+const changed = (row: TaskRow, old: TaskRow): Result => ({ row, old, changed: true });
+const unchanged = (row: TaskRow): Result => ({ row, old: row, changed: false });
+
+/** После изменения: версия доски и личные уведомления. */
+function finish(ctx: AppContext, actor: Actor, result: Result, note?: string | null): Task {
+  const task = toTask(result.row);
+  if (!result.changed) return task;
+  ctx.version.bump();
+  taskChanged(ctx, { actorId: actor.id, before: result.old, after: task, note });
+  return task;
+}
 
 function save(tx: Tx, old: TaskRow, set: Partial<TaskRow>, at: string): TaskRow {
   return tx
@@ -209,10 +221,9 @@ export function changeStatus(ctx: AppContext, actor: Actor, id: number, input: S
       events.push({ type: 'assignee', from: null, to: actor.id });
     }
     writeEvents(tx, id, actor.id, at, events);
-    return changed(save(tx, old, set, at));
+    return changed(save(tx, old, set, at), old);
   });
-  if (result.changed) ctx.version.bump();
-  return toTask(result.row);
+  return finish(ctx, actor, result, input.note?.trim() || null);
 }
 
 export function blockTask(
@@ -231,10 +242,9 @@ export function blockTask(
     writeEvents(tx, id, actor.id, at, [
       { type: 'blocked', from: old.blockedReason, to: reason, note: reason },
     ]);
-    return changed(save(tx, old, { isBlocked: true, blockedReason: reason }, at));
+    return changed(save(tx, old, { isBlocked: true, blockedReason: reason }, at), old);
   });
-  if (result.changed) ctx.version.bump();
-  return toTask(result.row);
+  return finish(ctx, actor, result);
 }
 
 export function unblockTask(ctx: AppContext, actor: Actor, id: number): Task {
@@ -244,10 +254,9 @@ export function unblockTask(ctx: AppContext, actor: Actor, id: number): Task {
     const old = loadTask(tx, id);
     if (!old.isBlocked) return unchanged(old);
     writeEvents(tx, id, actor.id, at, [{ type: 'unblocked', from: old.blockedReason }]);
-    return changed(save(tx, old, { isBlocked: false, blockedReason: null }, at));
+    return changed(save(tx, old, { isBlocked: false, blockedReason: null }, at), old);
   });
-  if (result.changed) ctx.version.bump();
-  return toTask(result.row);
+  return finish(ctx, actor, result);
 }
 
 export function addComment(ctx: AppContext, actor: Actor, id: number, text: string): Task {

@@ -4,8 +4,9 @@ import { can } from '../../shared/permissions.js';
 import type { Task } from '../../shared/types.js';
 import type { AppContext } from '../context.js';
 import { ApiError } from '../errors.js';
+import { cardInfo, findMember } from '../services/task-info.js';
 import { deleteTask, getTaskDetails, updateTask } from '../services/tasks.js';
-import { cardInfo, findMember, isDefaultDirection, taskKeyboard } from './group-tasks.js';
+import { isDefaultDirection, taskKeyboard } from './group-tasks.js';
 import {
   CANCEL_DENIED_TEXT,
   CANCEL_LATE_TEXT,

@@ -170,3 +170,37 @@ export function settingsText(): string {
 
 export const NO_ACCESS_TEXT =
   'Доступа к доске нет. Нажмите /start, чтобы отправить запрос владельцу.';
+
+// ── Личные уведомления ──
+
+export function assignedText(t: TaskCardInfo, by: string): string {
+  return [
+    `Вам назначена задача #${t.id}: ${t.title}`,
+    taskMetaLine({ ...t, assignee: null }),
+    `От: ${by}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export function reviewText(t: TaskCardInfo, by: string): string {
+  return [`Задача #${t.id} ждёт проверки: ${t.title}`, taskMetaLine(t), `От: ${by}`]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export function returnedText(t: TaskCardInfo, by: string, reason: string | null): string {
+  return [
+    `Задачу #${t.id} вернули с проверки: ${t.title}`,
+    reason && `Причина: ${reason}`,
+    `От: ${by}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export function dueTomorrowText(t: TaskCardInfo): string {
+  return [`Завтра срок задачи #${t.id}: ${t.title}`, taskMetaLine({ ...t, assignee: null })].join(
+    '\n',
+  );
+}

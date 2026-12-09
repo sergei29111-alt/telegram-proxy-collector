@@ -5,9 +5,10 @@ import { NOTIFY_LABEL, type NotifySettings } from '../../shared/types.js';
 import { requestAccess } from '../auth/bot-login.js';
 import type { AppContext } from '../context.js';
 import { type MemberRow, members } from '../db/schema.js';
+import { findMember } from '../services/task-info.js';
 import { hasPendingRequest, notifyOwnersAboutAccess } from './access.js';
 import { boardKeyboard } from './board.js';
-import { findMember, topicOf } from './group-tasks.js';
+import { topicOf } from './group-tasks.js';
 import {
   idText,
   memberStartText,

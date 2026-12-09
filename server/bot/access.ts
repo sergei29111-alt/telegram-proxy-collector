@@ -5,8 +5,8 @@ import type { AppContext } from '../context.js';
 import { accessRequests, members } from '../db/schema.js';
 import { approveAccess, rejectAccess } from '../services/admin.js';
 import { sendDm } from '../services/notify.js';
+import { findMember } from '../services/task-info.js';
 import { boardKeyboard } from './board.js';
-import { findMember } from './group-tasks.js';
 import {
   ACCESS_BUTTON_NO,
   ACCESS_BUTTON_OK,

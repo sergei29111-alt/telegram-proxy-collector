@@ -2,7 +2,7 @@
 // Один модуль для бота и для быстрого ввода списком.
 //
 // Разбирается первая непустая строка. Остальные строки — описание, их бот не трогает.
-import { addDays, isDateString } from './dates.js';
+import { addDays, isDateString, weekdayOf } from './dates.js';
 import type { Priority } from './types.js';
 
 export const TITLE_MAX = 120;
@@ -107,10 +107,6 @@ function nearest(today: string, m: number, d: number): string | null {
   const date = makeDate(year, m, d) ?? makeDate(year + 1, m, d); // 29.02
   if (!date) return null;
   return date < today ? makeDate(year + 1, m, d) : date;
-}
-
-function weekdayOf(date: string): number {
-  return new Date(`${date}T00:00:00Z`).getUTCDay();
 }
 
 function resolveDue(g: Record<string, string | undefined>, today: string): string | null {
