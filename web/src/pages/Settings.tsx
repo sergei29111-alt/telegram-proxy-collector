@@ -6,6 +6,7 @@ import {
   type Direction,
   type Me,
   type Member,
+  NOTIFY_LABEL,
   type NotifySettings,
   ROLE_LABEL,
   type Role,
@@ -14,13 +15,6 @@ import { api } from '../api/client';
 import { useAccessRequests, useAdminAction } from '../api/hooks';
 import { colorVar } from '../components/bits';
 import { Layout } from '../components/Layout';
-
-const NOTIFY_LABEL: Record<keyof NotifySettings, string> = {
-  assigned: 'Меня назначили исполнителем',
-  review: 'Моя задача ушла на проверку',
-  returned: 'Мою задачу вернули с проверки',
-  due: 'Срок моей задачи — завтра',
-};
 
 export function Settings({ me, board }: { me: Me; board: BoardResponse }) {
   const owner = can(me, 'admin');

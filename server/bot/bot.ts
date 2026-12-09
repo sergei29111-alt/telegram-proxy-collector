@@ -6,6 +6,7 @@ import type { Config } from '../config.js';
 import type { AppContext } from '../context.js';
 import { registerAccess } from './access.js';
 import { registerBoard } from './board.js';
+import { registerCommands } from './commands.js';
 import { registerGroupTasks } from './group-tasks.js';
 import { registerLogin } from './login.js';
 import { registerTaskButtons } from './task-buttons.js';
@@ -39,8 +40,11 @@ export function createBot(
     registerGroupTasks(bot, ctx);
     registerTaskButtons(bot, ctx);
     registerAccess(bot, ctx);
+    registerCommands(bot, ctx);
+  } else {
+    // Без базы (ручной запуск заданий) бот только отвечает, что работает.
+    bot.command('start', (c) => c.reply(startReply()));
   }
-  bot.command('start', (c) => c.reply(startReply()));
 
   // В лог — только тип ошибки и id апдейта, без текстов сообщений.
   bot.catch((err) => {

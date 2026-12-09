@@ -46,6 +46,7 @@ export async function setupBot(api: Api, config: BoardConfig): Promise<void> {
     [
       { command: 'start', description: 'Начать' },
       { command: 'board', description: 'Открыть доску' },
+      { command: 'settings', description: 'Настроить уведомления' },
     ],
     { scope: { type: 'all_private_chats' } },
   );

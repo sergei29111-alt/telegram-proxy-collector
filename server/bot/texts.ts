@@ -137,3 +137,36 @@ export function accessGrantedText(): string {
 export const CANCEL_LATE_TEXT = 'Удалите задачу на доске';
 export const CANCEL_DENIED_TEXT = 'Отменить может постановщик или владелец';
 export const TASK_GONE_TEXT = 'Задача уже удалена';
+
+// ── Команды ──
+
+export function idText(chatId: number, topic: number | null): string {
+  const lines = [`ID чата: ${chatId}`];
+  if (topic !== null) lines.push(`ID топика: ${topic}${topic === 1 ? ' (General)' : ''}`);
+  return lines.join('\n');
+}
+
+export function memberStartText(): string {
+  return 'Уведомления будут приходить сюда. Что присылать, можно выбрать командой /settings или в настройках доски.';
+}
+
+export function strangerStartText(
+  state: 'requested' | 'pending' | 'disabled',
+  tgUserId: number,
+): string {
+  switch (state) {
+    case 'requested':
+      return `Доступа к доске пока нет, запрос отправлен владельцу.\nВаш Telegram ID: ${tgUserId}`;
+    case 'pending':
+      return `Запрос доступа уже отправлен владельцу.\nВаш Telegram ID: ${tgUserId}`;
+    case 'disabled':
+      return 'Доступ к доске отключён. Если это ошибка, напишите владельцу.';
+  }
+}
+
+export function settingsText(): string {
+  return 'Какие уведомления присылать в личку. Нажмите, чтобы включить или выключить.';
+}
+
+export const NO_ACCESS_TEXT =
+  'Доступа к доске нет. Нажмите /start, чтобы отправить запрос владельцу.';

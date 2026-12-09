@@ -108,6 +108,14 @@ export interface NotifySettings {
   due: boolean;
 }
 
+/** Подписи уведомлений: на доске и в /settings бота. */
+export const NOTIFY_LABEL: Record<keyof NotifySettings, string> = {
+  assigned: 'Меня назначили исполнителем',
+  review: 'Моя задача ушла на проверку',
+  returned: 'Мою задачу вернули с проверки',
+  due: 'Срок моей задачи — завтра',
+};
+
 export interface Me {
   id: number;
   username: string | null;
