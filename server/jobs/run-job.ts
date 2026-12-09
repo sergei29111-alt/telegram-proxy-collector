@@ -1,4 +1,5 @@
-// Ручной запуск задания: npm run job -- backup
+// Ручной запуск задания: npm run job -- <backup|cleanup|digest|weekly|due>
+// Дайджест и сводка уходят сразу, без проверки sent_log; «срок завтра» не повторяет уже отправленное.
 // В контейнере: docker compose exec app node dist/server/jobs/run-job.js backup
 import { loadConfigOrExit, openContext } from '../bootstrap.js';
 import { createBot } from '../bot/bot.js';
@@ -17,6 +18,7 @@ const log = {
 };
 const ctx = await openContext(config, log);
 const bot = createBot(config, log as never);
+ctx.telegram = bot.api;
 
 try {
   await JOBS[name]({

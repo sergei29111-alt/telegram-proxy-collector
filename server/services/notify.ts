@@ -167,10 +167,10 @@ export function releaseSent(ctx: AppContext, key: string): void {
 }
 
 /**
- * «Срок завтра» — исполнителям, один раз на задачу и дату. Возвращает число отправленных.
- * Сетевая ошибка освобождает ключ, чтобы следующий запуск попробовал снова.
+ * «Срок завтра» — исполнителям, один раз на задачу и дату. Сетевая ошибка освобождает ключ,
+ * чтобы следующий запуск попробовал снова.
  */
-export async function sendDueReminders(ctx: AppContext): Promise<number> {
+export async function sendDueReminders(ctx: AppContext): Promise<{ sent: number; failed: number }> {
   const tomorrow = addDays(todayMsk(ctx.now()), 1);
   const rows = ctx.db
     .select()
@@ -201,6 +201,7 @@ export async function sendDueReminders(ctx: AppContext): Promise<number> {
           .map((m) => [m.id, m]),
   );
   let sent = 0;
+  let failed = 0;
   for (const row of rows) {
     const m = people.get(row.assigneeId ?? 0);
     if (!m?.isActive || !m.notifyDue) continue;
@@ -214,7 +215,10 @@ export async function sendDueReminders(ctx: AppContext): Promise<number> {
       row.id,
     );
     if (result === 'sent') sent++;
-    else if (result === 'failed') releaseSent(ctx, key);
+    if (result === 'failed') {
+      failed++;
+      releaseSent(ctx, key);
+    }
   }
-  return sent;
+  return { sent, failed };
 }

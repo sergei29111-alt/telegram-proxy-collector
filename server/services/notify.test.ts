@@ -180,11 +180,11 @@ describe('«срок завтра»', () => {
     await flushNotifications();
     sent.length = 0;
 
-    expect(await sendDueReminders(ctx)).toBe(1);
+    expect(await sendDueReminders(ctx)).toEqual({ sent: 1, failed: 0 });
     expect(sent.map((s) => [s.chatId, s.text])).toEqual([
       [BOB, 'Завтра срок задачи #1: Инфографика для 3 новых SKU\nИнфографика · до 10.12'],
     ]);
-    expect(await sendDueReminders(ctx)).toBe(0);
+    expect(await sendDueReminders(ctx)).toEqual({ sent: 0, failed: 0 });
     expect(sent).toHaveLength(1);
   });
 
@@ -194,7 +194,7 @@ describe('«срок завтра»', () => {
     createTask(ctx, alice, { ...input, assigneeId: BOB, dueDate: '2026-12-10' });
     await flushNotifications();
     sent.length = 0;
-    expect(await sendDueReminders(ctx)).toBe(0);
+    expect(await sendDueReminders(ctx)).toEqual({ sent: 0, failed: 0 });
     expect(sent).toEqual([]);
   });
 
@@ -204,9 +204,9 @@ describe('«срок завтра»', () => {
     await flushNotifications();
     sent.length = 0;
     failWith(() => new Error('network'));
-    expect(await sendDueReminders(ctx)).toBe(0);
+    expect(await sendDueReminders(ctx)).toEqual({ sent: 0, failed: 1 });
     expect(ctx.db.select().from(sentLog).all()).toEqual([]);
     failWith(null);
-    expect(await sendDueReminders(ctx)).toBe(1);
+    expect(await sendDueReminders(ctx)).toEqual({ sent: 1, failed: 0 });
   });
 });
