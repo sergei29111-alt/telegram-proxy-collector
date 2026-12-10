@@ -239,7 +239,15 @@ describe('API', () => {
     expect(s.body.digest_time).toBe('10:00');
     expect(s.body.weekly_topic_id).toBe(186);
     const me = await call(ALICE, 'PATCH', '/api/me', { notify: { due: false } });
-    expect(me.body.notify).toEqual({ assigned: true, review: true, returned: true, due: false });
+    expect(me.body.notify).toEqual({
+      assigned: true,
+      review: true,
+      returned: true,
+      due: false,
+      status: true,
+      changes: true,
+      comments: true,
+    });
   });
 
   it('архив: готовые старше 7 дней, поиск по названию без учёта регистра', async () => {

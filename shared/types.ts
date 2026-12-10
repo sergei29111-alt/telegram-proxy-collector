@@ -134,6 +134,9 @@ export interface NotifySettings {
   review: boolean;
   returned: boolean;
   due: boolean;
+  status: boolean;
+  changes: boolean;
+  comments: boolean;
 }
 
 /** Подписи уведомлений: на доске и в /settings бота. */
@@ -142,6 +145,9 @@ export const NOTIFY_LABEL: Record<keyof NotifySettings, string> = {
   review: 'Моя задача ушла на проверку',
   returned: 'Мою задачу вернули с проверки',
   due: 'Срок моей задачи — завтра',
+  status: 'Сменился статус моей задачи',
+  changes: 'Мою задачу изменили: срок, название, блокировка',
+  comments: 'Комментарии и решения в моих задачах',
 };
 
 export interface Me {

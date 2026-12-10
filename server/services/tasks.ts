@@ -6,7 +6,6 @@ import type { CreateTaskInput, StatusInput, UpdateTaskInput } from '../../shared
 import {
   type Actor,
   canPinNote,
-  type EventType,
   PIN_NOTE_PREFIX,
   SOLUTION_LABEL,
   type SolutionKind,
@@ -19,16 +18,11 @@ import type { Db } from '../db/client.js';
 import { directions, members, type TaskRow, taskEvents, tasks } from '../db/schema.js';
 import { ApiError, forbidden, notFound } from '../errors.js';
 import { toEvent, toTask } from './mappers.js';
-import { taskChanged } from './notify.js';
+import { type ChangeEvent, type ChangeExtra, taskChanged } from './notify.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
-interface EventInput {
-  type: EventType;
-  from?: string | number | null;
-  to?: string | number | null;
-  note?: string | null;
-}
+type EventInput = ChangeEvent;
 
 const str = (v: string | number | null | undefined) =>
   v === null || v === undefined ? null : String(v);
@@ -189,7 +183,7 @@ export function updateTask(
     }
     if (events.length === 0) return unchanged(old);
     writeEvents(tx, id, actor.id, at, events);
-    return changed(save(tx, old, set, at), old);
+    return changed(save(tx, old, set, at), old, events);
   });
   return finish(ctx, actor, result);
 }
@@ -198,16 +192,38 @@ interface Result {
   row: TaskRow;
   old: TaskRow;
   changed: boolean;
+  /** Записи журнала этого изменения — для уведомлений. */
+  events: EventInput[];
 }
-const changed = (row: TaskRow, old: TaskRow): Result => ({ row, old, changed: true });
-const unchanged = (row: TaskRow): Result => ({ row, old: row, changed: false });
+const changed = (row: TaskRow, old: TaskRow, events: EventInput[] = []): Result => ({
+  row,
+  old,
+  changed: true,
+  events,
+});
+const unchanged = (row: TaskRow): Result => ({ row, old: row, changed: false, events: [] });
+
+interface FinishOptions extends StatusOptions {
+  /** Причина возврата. */
+  note?: string | null;
+  extra?: ChangeExtra;
+}
 
 /** После изменения: версия доски и личные уведомления. */
-function finish(ctx: AppContext, actor: Actor, result: Result, note?: string | null): Task {
+function finish(ctx: AppContext, actor: Actor, result: Result, opts: FinishOptions = {}): Task {
   const task = toTask(result.row);
   if (!result.changed) return task;
   ctx.version.bump();
-  taskChanged(ctx, { actorId: actor.id, before: result.old, after: task, note });
+  taskChanged(ctx, {
+    actorId: actor.id,
+    before: result.old,
+    after: task,
+    events: result.events,
+    note: opts.note,
+    extra: opts.extra,
+    solution: opts.solution,
+    fromGroup: opts.fromGroup,
+  });
   return task;
 }
 
@@ -220,7 +236,20 @@ function save(tx: Tx, old: TaskRow, set: Partial<TaskRow>, at: string): TaskRow 
     .get();
 }
 
-export function changeStatus(ctx: AppContext, actor: Actor, id: number, input: StatusInput): Task {
+export interface StatusOptions {
+  /** Статус сменили через «Выполнено»: текст решения попадёт в уведомление. */
+  solution?: { kind: SolutionKind; text: string };
+  /** Изменение пришло из группы — бот там уже ответил. */
+  fromGroup?: boolean;
+}
+
+export function changeStatus(
+  ctx: AppContext,
+  actor: Actor,
+  id: number,
+  input: StatusInput,
+  opts: StatusOptions = {},
+): Task {
   requireWrite(actor);
   const at = ctx.now().toISOString();
   const result = ctx.db.transaction((tx) => {
@@ -245,9 +274,9 @@ export function changeStatus(ctx: AppContext, actor: Actor, id: number, input: S
       events.push({ type: 'assignee', from: null, to: actor.id });
     }
     writeEvents(tx, id, actor.id, at, events);
-    return changed(save(tx, old, set, at), old);
+    return changed(save(tx, old, set, at), old, events);
   });
-  return finish(ctx, actor, result, input.note?.trim() || null);
+  return finish(ctx, actor, result, { note: input.note?.trim() || null, ...opts });
 }
 
 export function blockTask(
@@ -263,10 +292,11 @@ export function blockTask(
     const old = loadTask(tx, id);
     checkVersion(old, expectedVersion);
     if (old.isBlocked && old.blockedReason === reason) return unchanged(old);
-    writeEvents(tx, id, actor.id, at, [
+    const events: EventInput[] = [
       { type: 'blocked', from: old.blockedReason, to: reason, note: reason },
-    ]);
-    return changed(save(tx, old, { isBlocked: true, blockedReason: reason }, at), old);
+    ];
+    writeEvents(tx, id, actor.id, at, events);
+    return changed(save(tx, old, { isBlocked: true, blockedReason: reason }, at), old, events);
   });
   return finish(ctx, actor, result);
 }
@@ -277,8 +307,9 @@ export function unblockTask(ctx: AppContext, actor: Actor, id: number): Task {
   const result = ctx.db.transaction((tx) => {
     const old = loadTask(tx, id);
     if (!old.isBlocked) return unchanged(old);
-    writeEvents(tx, id, actor.id, at, [{ type: 'unblocked', from: old.blockedReason }]);
-    return changed(save(tx, old, { isBlocked: false, blockedReason: null }, at), old);
+    const events: EventInput[] = [{ type: 'unblocked', from: old.blockedReason }];
+    writeEvents(tx, id, actor.id, at, events);
+    return changed(save(tx, old, { isBlocked: false, blockedReason: null }, at), old, events);
   });
   return finish(ctx, actor, result);
 }
@@ -286,13 +317,12 @@ export function unblockTask(ctx: AppContext, actor: Actor, id: number): Task {
 export function addComment(ctx: AppContext, actor: Actor, id: number, text: string): Task {
   if (!can(actor, 'task.comment')) throw forbidden('Наблюдатель не может комментировать');
   const at = ctx.now().toISOString();
-  const row = ctx.db.transaction((tx) => {
+  const result = ctx.db.transaction((tx) => {
     const old = loadTask(tx, id);
     writeEvents(tx, id, actor.id, at, [{ type: 'comment', note: text }]);
-    return save(tx, old, {}, at);
+    return changed(save(tx, old, {}, at), old);
   });
-  ctx.version.bump();
-  return toTask(row);
+  return finish(ctx, actor, result, { extra: { kind: 'comment', text } });
 }
 
 export interface SolutionInput {
@@ -338,18 +368,26 @@ export function attachSolution(
     };
     return changed(save(tx, old, set, at), old);
   });
-  let task = finish(ctx, actor, result);
+  // «Выполнено» двигает задачу. Тогда о решении расскажет уведомление о смене статуса —
+  // одно сообщение вместо двух.
+  const current = toTask(result.row);
   let moved: Status | null = null;
-  if (input.kind === 'done' && task.status !== 'done') {
-    const to: Status | null = canMove(actor, task, 'done')
+  if (input.kind === 'done' && current.status !== 'done') {
+    moved = canMove(actor, current, 'done')
       ? 'done'
-      : task.status !== 'review'
+      : current.status !== 'review'
         ? 'review'
         : null;
-    if (to) {
-      task = changeStatus(ctx, actor, id, { status: to });
-      moved = to;
-    }
+  }
+  const solution = { kind: input.kind, text: input.text };
+  let task = finish(
+    ctx,
+    actor,
+    result,
+    moved ? {} : { extra: { kind: 'solution', solution: input.kind, text: input.text } },
+  );
+  if (moved) {
+    task = changeStatus(ctx, actor, id, { status: moved }, { solution, fromGroup: !!input.source });
   }
   return { task, moved };
 }
@@ -375,7 +413,8 @@ export function clearSolution(ctx: AppContext, actor: Actor, id: number): Task {
     };
     return changed(save(tx, old, set, at), old);
   });
-  return finish(ctx, actor, result);
+  const kind = result.old.solutionKind;
+  return finish(ctx, actor, result, kind ? { extra: { kind: 'unpin', solution: kind } } : {});
 }
 
 /** Закрепить комментарий из журнала как решение. */
@@ -403,15 +442,15 @@ export function pinComment(
 
 export function deleteTask(ctx: AppContext, actor: Actor, id: number): void {
   const at = ctx.now().toISOString();
-  ctx.db.transaction((tx) => {
+  const result = ctx.db.transaction((tx) => {
     const old = loadTask(tx, id);
     if (!can(actor, 'task.delete', old)) {
       throw forbidden('Удалить задачу может постановщик или владелец');
     }
     writeEvents(tx, id, actor.id, at, [{ type: 'deleted' }]);
-    save(tx, old, { deletedAt: at }, at);
+    return changed(save(tx, old, { deletedAt: at }, at), old);
   });
-  ctx.version.bump();
+  finish(ctx, actor, result, { extra: { kind: 'deleted' } });
 }
 
 export function getTaskDetails(ctx: AppContext, id: number): TaskDetails {

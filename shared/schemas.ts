@@ -129,6 +129,9 @@ export const MePatch = z
         review: z.boolean(),
         returned: z.boolean(),
         due: z.boolean(),
+        status: z.boolean(),
+        changes: z.boolean(),
+        comments: z.boolean(),
       })
       .partial(),
   })

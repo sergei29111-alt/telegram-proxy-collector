@@ -5,6 +5,7 @@ import { NOTIFY_LABEL, type NotifySettings } from '../../shared/types.js';
 import { requestAccess } from '../auth/bot-login.js';
 import type { AppContext } from '../context.js';
 import { type MemberRow, members } from '../db/schema.js';
+import { NOTIFY_COLUMN } from '../services/notify.js';
 import { findMember } from '../services/task-info.js';
 import { hasPendingRequest, notifyOwnersAboutAccess } from './access.js';
 import { boardKeyboard } from './board.js';
@@ -17,15 +18,8 @@ import {
   strangerStartText,
 } from './texts.js';
 
-const NOTIFY_COLUMN = {
-  assigned: 'notifyAssigned',
-  review: 'notifyReview',
-  returned: 'notifyReturned',
-  due: 'notifyDue',
-} as const satisfies Record<keyof NotifySettings, keyof MemberRow>;
-
-type NotifyKey = keyof typeof NOTIFY_COLUMN;
-const NOTIFY_CALLBACK = /^notify:(assigned|review|returned|due)$/;
+type NotifyKey = keyof NotifySettings;
+const NOTIFY_CALLBACK = new RegExp(`^notify:(${Object.keys(NOTIFY_COLUMN).join('|')})$`);
 
 export function settingsKeyboard(m: MemberRow): InlineKeyboard {
   const kb = new InlineKeyboard();

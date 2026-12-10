@@ -1,6 +1,12 @@
 // Тексты бота собираются чистыми функциями (правило из CLAUDE.md).
 import { formatDueDate } from '../../shared/dates.js';
-import { SOLUTION_LABEL, type SolutionKind, type Status } from '../../shared/types.js';
+import {
+  type EventType,
+  SOLUTION_LABEL,
+  type SolutionKind,
+  STATUS_LABEL,
+  type Status,
+} from '../../shared/types.js';
 
 export function startReply(): string {
   return 'Бот работает';
@@ -175,6 +181,9 @@ export const NO_ACCESS_TEXT =
 
 // ── Личные уведомления ──
 
+const QUOTE_MAX = 1500;
+const clip = (s: string) => (s.length > QUOTE_MAX ? `${s.slice(0, QUOTE_MAX)}…` : s);
+
 export function assignedText(t: TaskCardInfo, by: string): string {
   return [
     `Вам назначена задача #${t.id}: ${t.title}`,
@@ -185,8 +194,22 @@ export function assignedText(t: TaskCardInfo, by: string): string {
     .join('\n');
 }
 
-export function reviewText(t: TaskCardInfo, by: string): string {
-  return [`Задача #${t.id} ждёт проверки: ${t.title}`, taskMetaLine(t), `От: ${by}`]
+export interface SolutionNote {
+  kind: SolutionKind;
+  text: string;
+}
+
+/** «📌 Выполнено: текст» — когда статус сменили через «Выполнено». */
+const solutionLine = (s: SolutionNote | undefined) =>
+  s && (s.text ? `📌 ${SOLUTION_LABEL[s.kind]}: ${clip(s.text)}` : `📌 ${SOLUTION_LABEL[s.kind]}`);
+
+export function reviewText(t: TaskCardInfo, by: string, solution?: SolutionNote): string {
+  return [
+    `Задача #${t.id} ждёт проверки: ${t.title}`,
+    taskMetaLine(t),
+    solutionLine(solution),
+    `От: ${by}`,
+  ]
     .filter(Boolean)
     .join('\n');
 }
@@ -205,6 +228,121 @@ export function dueTomorrowText(t: TaskCardInfo): string {
   return [`Завтра срок задачи #${t.id}: ${t.title}`, taskMetaLine({ ...t, assignee: null })].join(
     '\n',
   );
+}
+
+// ── Остальные события задачи (решение владельца 10.12) ──
+
+type TaskRef = { id: number; title: string };
+
+export function statusChangedText(
+  t: TaskRef,
+  by: string,
+  from: Status,
+  to: Status,
+  note: string | null,
+  solution?: SolutionNote,
+): string {
+  const taken = from === 'new' && to === 'in_progress';
+  const head = taken
+    ? `Задачу #${t.id} взяли в работу: ${t.title}`
+    : to === 'done'
+      ? `Задачу #${t.id} закрыли: ${t.title}`
+      : from === 'done'
+        ? `Задачу #${t.id} снова открыли: ${t.title}`
+        : `Задача #${t.id}: ${t.title}`;
+  return [
+    head,
+    !taken && to !== 'done' && `Статус: ${STATUS_LABEL[from]} → ${STATUS_LABEL[to]}`,
+    note && `Причина: ${note}`,
+    solutionLine(solution),
+    `От: ${by}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export interface ChangeEventView {
+  type: EventType;
+  from?: string | number | null;
+  to?: string | number | null;
+}
+
+export interface ChangeNames {
+  direction: (id: number) => string;
+  member: (id: number) => string;
+}
+
+/** «2026-12-10 15:00» → «10.12 15:00»; нет срока — «без срока». */
+const dueLabel = (v: string | number | null | undefined) => {
+  if (v === null || v === undefined) return 'без срока';
+  const [date = '', time] = String(v).split(' ');
+  return formatDueDate(date, time);
+};
+
+/** Строки «что изменилось» для уведомления о правке задачи. */
+export function changeLines(events: ChangeEventView[], names: ChangeNames): string[] {
+  const id = (v: string | number | null | undefined) =>
+    v === null || v === undefined ? null : Number(v);
+  const lines: string[] = [];
+  for (const e of events) {
+    if (e.type === 'title') lines.push(`Название: «${e.from}» → «${e.to}»`);
+    if (e.type === 'description') lines.push('Описание обновлено');
+    if (e.type === 'direction') {
+      lines.push(
+        `Направление: ${names.direction(id(e.from) ?? 0)} → ${names.direction(id(e.to) ?? 0)}`,
+      );
+    }
+    if (e.type === 'assignee') {
+      const who = (v: number | null) => (v === null ? 'нет' : names.member(v));
+      lines.push(`Исполнитель: ${who(id(e.from))} → ${who(id(e.to))}`);
+    }
+    if (e.type === 'due') lines.push(`Срок: ${dueLabel(e.from)} → ${dueLabel(e.to)}`);
+    if (e.type === 'priority') lines.push(e.to === 'urgent' ? 'Стала срочной' : 'Срочность снята');
+  }
+  return lines;
+}
+
+export function taskEditedText(t: TaskRef, by: string, changes: string[]): string {
+  return [`Задачу #${t.id} изменили: ${t.title}`, ...changes, `От: ${by}`].join('\n');
+}
+
+export function blockedText(t: TaskRef, by: string, reason: string): string {
+  return [`Задачу #${t.id} заблокировали: ${t.title}`, `Причина: ${reason}`, `От: ${by}`].join(
+    '\n',
+  );
+}
+
+export function unblockedText(t: TaskRef, by: string): string {
+  return [`С задачи #${t.id} сняли блокировку: ${t.title}`, `От: ${by}`].join('\n');
+}
+
+export function commentText(t: TaskRef, by: string, text: string): string {
+  return [`Комментарий к задаче #${t.id}: ${t.title}`, `${by}: ${clip(text)}`].join('\n');
+}
+
+export function solutionPinnedText(t: TaskRef, by: string, kind: SolutionKind, text: string) {
+  return [
+    `📌 ${SOLUTION_LABEL[kind]} в задаче #${t.id}: ${t.title}`,
+    text && clip(text),
+    `От: ${by}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export function solutionUnpinnedText(t: TaskRef, by: string, kind: SolutionKind): string {
+  return [`«${SOLUTION_LABEL[kind]}» откреплено в задаче #${t.id}: ${t.title}`, `От: ${by}`].join(
+    '\n',
+  );
+}
+
+export function deletedText(t: TaskRef, by: string): string {
+  return [`Задачу #${t.id} удалили: ${t.title}`, `От: ${by}`].join('\n');
+}
+
+/** Ответ в группе на сообщение, из которого создали задачу. */
+export function taskClosedGroupText(t: TaskRef): string {
+  return `✅ Задача #${t.id} закрыта: ${t.title}`;
 }
 
 // ── Решение и «Выполнено» ──

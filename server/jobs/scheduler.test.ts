@@ -182,7 +182,7 @@ describe('отправка по расписанию', () => {
     updateTask(s.ctx, alice, t.id, { expectedVersion: t.version, dueTime: '16:00' });
     s.setNow('2026-12-09T16:00:00');
     await s.tick();
-    expect(s.sent).toHaveLength(2);
+    expect(s.sent.filter((m) => m.chatId === GROUP)).toHaveLength(2);
   });
 
   it('просрочка: без оповещения у закрытых, без времени и созданных уже после срока', async () => {

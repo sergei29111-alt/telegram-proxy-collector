@@ -1,13 +1,14 @@
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { ArchiveQuery, MePatch } from '../../shared/schemas.js';
-import type { Me } from '../../shared/types.js';
+import type { Me, NotifySettings } from '../../shared/types.js';
 import { me, requireMember } from '../auth/plugin.js';
 import { dmWelcomeText } from '../bot/texts.js';
 import type { AppContext } from '../context.js';
 import { type MemberRow, members } from '../db/schema.js';
 import { ApiError, parse } from '../errors.js';
 import { getArchive, getBoard } from '../services/board.js';
+import { NOTIFY_COLUMN, notifySettingsOf } from '../services/notify.js';
 
 export function toMe(m: MemberRow, botUsername: string): Me {
   return {
@@ -17,12 +18,7 @@ export function toMe(m: MemberRow, botUsername: string): Me {
     initials: m.initials,
     role: m.role,
     canDm: m.canDm,
-    notify: {
-      assigned: m.notifyAssigned,
-      review: m.notifyReview,
-      returned: m.notifyReturned,
-      due: m.notifyDue,
-    },
+    notify: notifySettingsOf(m),
     botUsername,
   };
 }
@@ -37,14 +33,15 @@ export async function boardRoutes(app: FastifyInstance, { ctx }: { ctx: AppConte
 
   app.patch('/api/me', async (req) => {
     const { notify } = parse(MePatch, req.body);
+    const set = Object.fromEntries(
+      Object.entries(notify)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => [NOTIFY_COLUMN[k as keyof NotifySettings], v]),
+    );
+    if (Object.keys(set).length === 0) return toMe(me(req), ctx.config.BOT_USERNAME);
     const row = ctx.db
       .update(members)
-      .set({
-        notifyAssigned: notify.assigned,
-        notifyReview: notify.review,
-        notifyReturned: notify.returned,
-        notifyDue: notify.due,
-      })
+      .set(set)
       .where(eq(members.id, me(req).id))
       .returning()
       .get();

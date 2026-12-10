@@ -59,7 +59,8 @@ describe('#решение и #выполнено', () => {
         byId: BOB,
       },
     });
-    expect(t.sent()[0]?.payload).toMatchObject({
+    await flushNotifications();
+    expect(t.sent().find((c) => c.payload.chat_id === GROUP)?.payload).toMatchObject({
       chat_id: GROUP,
       message_thread_id: 12,
       text: '📌 Решение — задача #1: Обложка для SKU',
@@ -97,7 +98,12 @@ describe('#решение и #выполнено', () => {
     const t = await setup();
     await t.bot.handleUpdate(t.groupMessage('#выполнено #1 всё сделано', { from: ALICE }));
     expect(task(t)).toMatchObject({ status: 'done', solution: { text: 'всё сделано' } });
-    expect(String(t.sent()[0]?.payload.text)).toMatch(/\nЗадача закрыта$/);
+    await flushNotifications();
+    // В группе — один ответ бота, без второго «✅ Задача закрыта» на исходное сообщение.
+    const group = t.sent().filter((c) => c.payload.chat_id === GROUP);
+    expect(group.map((c) => String(c.payload.text))).toEqual([
+      expect.stringMatching(/\nЗадача закрыта$/),
+    ]);
   });
 
   it('без задачи или без содержания — подсказка', async () => {
