@@ -679,6 +679,36 @@ textarea {
   margin-top: 8px;
 }
 
+/* Регулярные задачи */
+.recurring {
+  display: grid;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.recurring:last-child {
+  border-bottom: 0;
+}
+.recurring-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.recurring-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.weekdays {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
 /* Уведомления */
 .toasts {
   position: fixed;
@@ -736,6 +766,10 @@ textarea {
   .nav {
     margin-left: 0;
     width: 100%;
+    flex-wrap: wrap;
+  }
+  .nav-link {
+    padding: 5px 6px;
   }
 }
 

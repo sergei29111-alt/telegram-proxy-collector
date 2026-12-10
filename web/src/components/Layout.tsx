@@ -18,8 +18,11 @@ export function Layout({
 }) {
   const qc = useQueryClient();
   const [location, navigate] = useLocation();
-  // Архив и настройки: «Назад» возвращает на доску. Карточка закрывается сама.
-  useTelegramBack(location === '/archive' || location === '/settings', () => navigate('/'));
+  // Архив, регулярные задачи и настройки: «Назад» возвращает на доску. Карточка закрывается сама.
+  useTelegramBack(
+    location === '/archive' || location === '/settings' || location === '/recurring',
+    () => navigate('/'),
+  );
   const logout = async () => {
     await api('/api/auth/logout', 'POST').catch(() => {});
     qc.clear();
@@ -40,6 +43,7 @@ export function Layout({
         <nav className="nav">
           {nav('/', 'Доска')}
           {nav('/archive', 'Архив')}
+          {nav('/recurring', 'Регулярные')}
           {nav('/settings', 'Настройки')}
           {!isMiniApp && (
             <button type="button" className="nav-link" onClick={logout} title={me.displayName}>

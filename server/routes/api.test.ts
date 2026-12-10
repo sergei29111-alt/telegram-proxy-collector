@@ -148,6 +148,31 @@ describe('API', () => {
     expect(pinService.body.error.message).toBe('Закрепить можно только комментарий этой задачи');
   });
 
+  it('регулярные задачи: создать, изменить, удалить; ошибки по-русски', async () => {
+    const input = {
+      title: 'Отчёт по продажам',
+      directionId: 1,
+      assigneeId: BOB,
+      schedule: { kind: 'weekly', days: [1] },
+    };
+    const created = await call(ALICE, 'POST', '/api/recurring', input);
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ createTime: '10:00', dueOffsetDays: 0, creatorId: ALICE });
+    const bad = await call(ALICE, 'POST', '/api/recurring', {
+      ...input,
+      schedule: { kind: 'monthly', day: 40 },
+    });
+    expect(bad.body.error).toEqual({ code: 'VALIDATION', message: 'Число — от 1 до 31' });
+    expect((await call(VIEWER, 'POST', '/api/recurring', input)).status).toBe(403);
+    const id = created.body.id;
+    expect((await call(BOB, 'PUT', `/api/recurring/${id}`, input)).status).toBe(403);
+    const paused = await call(ALICE, 'PUT', `/api/recurring/${id}`, { ...input, isActive: false });
+    expect(paused.body.isActive).toBe(false);
+    expect((await call(VIEWER, 'GET', '/api/recurring')).body).toHaveLength(1);
+    expect((await call(OWNER, 'DELETE', `/api/recurring/${id}`, {})).body).toEqual({ ok: true });
+    expect((await call(ALICE, 'GET', '/api/recurring')).body).toEqual([]);
+  });
+
   it('конфликт версии — 409', async () => {
     const t = (await call(ALICE, 'POST', '/api/tasks', newTask)).body;
     await call(BOB, 'PATCH', `/api/tasks/${t.id}`, { expectedVersion: 1, title: 'Б' });

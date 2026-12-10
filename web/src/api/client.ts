@@ -13,7 +13,7 @@ export class ApiFailure extends Error {
   }
 }
 
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 // Mini App: токен сессии только в памяти, в заголовке Authorization. Без cookie.
 let token: string | null = null;

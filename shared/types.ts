@@ -113,10 +113,37 @@ export interface Task {
   blockedReason: string | null;
   sourceUrl: string | null;
   solution: TaskSolution | null;
+  /** Создана по расписанию из регулярной задачи (добавлено 10.12). */
+  recurringId: number | null;
   createdAt: string;
   updatedAt: string;
   doneAt: string | null;
   version: number;
+}
+
+/** Расписание регулярной задачи. Дни недели — как Date.getDay(): 0 — воскресенье. */
+export type Schedule =
+  | { kind: 'daily' }
+  | { kind: 'weekly'; days: number[] }
+  | { kind: 'monthly'; day: number };
+
+/** Регулярная задача: образец, по которому бот создаёт задачи по расписанию. */
+export interface RecurringTask {
+  id: number;
+  title: string;
+  description: string;
+  directionId: number;
+  assigneeId: number | null;
+  priority: Priority;
+  schedule: Schedule;
+  /** Когда создавать задачу, 'HH:MM' по Москве. */
+  createTime: string;
+  /** Срок: через сколько дней после создания; null — без срока. */
+  dueOffsetDays: number | null;
+  dueTime: string | null;
+  isActive: boolean;
+  creatorId: number;
+  createdAt: string;
 }
 
 export interface TaskEvent {

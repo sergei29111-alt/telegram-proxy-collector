@@ -141,6 +141,8 @@ export const tasks = sqliteTable(
     solutionMessageId: integer('solution_message_id'),
     solutionBy: integer('solution_by'),
     solutionAt: text('solution_at'),
+    // Создана по расписанию (добавлено 10.12). Без внешнего ключа: образец можно удалить.
+    recurringId: integer('recurring_id'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
     doneAt: text('done_at'),
@@ -160,6 +162,40 @@ export const tasks = sqliteTable(
   ],
 );
 
+// Регулярные задачи (добавлено 10.12): образец и расписание, по которому бот создаёт задачи.
+export const recurringTasks = sqliteTable(
+  'recurring_tasks',
+  {
+    id: integer('id').primaryKey(),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    directionId: integer('direction_id')
+      .notNull()
+      .references(() => directions.id),
+    assigneeId: integer('assignee_id').references(() => members.id),
+    priority: text('priority', { enum: ['normal', 'urgent'] })
+      .notNull()
+      .default('normal'),
+    scheduleKind: text('schedule_kind', { enum: ['daily', 'weekly', 'monthly'] }).notNull(),
+    /** Дни недели через запятую, 0 — воскресенье: '1,3,5'. */
+    weekdays: text('weekdays'),
+    monthDay: integer('month_day'),
+    createTime: text('create_time').notNull().default('10:00'),
+    dueOffsetDays: integer('due_offset_days'),
+    dueTime: text('due_time'),
+    isActive: bool('is_active').notNull().default(true),
+    creatorId: integer('creator_id')
+      .notNull()
+      .references(() => members.id),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    check('recurring_title', sql`length(${t.title}) BETWEEN 1 AND 200`),
+    check('recurring_kind', sql`${t.scheduleKind} IN ('daily','weekly','monthly')`),
+    check('recurring_priority', sql`${t.priority} IN ('normal','urgent')`),
+  ],
+);
 export const taskEvents = sqliteTable(
   'task_events',
   {
@@ -211,3 +247,4 @@ export const sentLog = sqliteTable('sent_log', {
 export type MemberRow = typeof members.$inferSelect;
 export type TaskRow = typeof tasks.$inferSelect;
 export type DirectionRow = typeof directions.$inferSelect;
+export type RecurringRow = typeof recurringTasks.$inferSelect;

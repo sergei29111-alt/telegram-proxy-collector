@@ -78,9 +78,10 @@ docker compose --env-file .env up -d --build
 - Ручной запуск (дайджест и сводка уходят сразу, без проверки `sent_log`):
 
 ```bash
-docker compose --env-file .env exec app node dist/server/jobs/run-job.js digest   # или evening, weekly, due, overdue
+docker compose --env-file .env exec app node dist/server/jobs/run-job.js digest   # или evening, weekly, due, overdue, recurring
 ```
 
+- Регулярные задачи — раздел «Регулярные» на доске: по расписанию (каждый день, по будням, по дням недели, раз в месяц, по умолчанию в 10:00) бот сам создаёт задачу в «Новых».
 - `/id` (только владельцу) — ID чата и топика для новых направлений. `/settings` в личке — какие уведомления присылать.
 
 ### Бэкапы

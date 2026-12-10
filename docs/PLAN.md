@@ -216,6 +216,7 @@ CREATE TABLE tasks (
   solution_chat_id INTEGER, solution_thread_id INTEGER, solution_message_id INTEGER, -- сообщение в группе, если оттуда
   solution_by    INTEGER REFERENCES members(id),
   solution_at    TEXT,
+  recurring_id   INTEGER,                           -- создана по регулярной задаче (добавлено 10.12)
   created_at     TEXT NOT NULL,
   updated_at     TEXT NOT NULL,
   done_at        TEXT,
@@ -227,6 +228,26 @@ CREATE TABLE tasks (
 CREATE INDEX tasks_board    ON tasks(deleted_at, status, done_at);
 CREATE INDEX tasks_assignee ON tasks(assignee_id);
 CREATE INDEX tasks_due      ON tasks(due_date);
+
+-- Регулярные задачи (добавлено 10.12): образец, по которому бот создаёт задачи.
+CREATE TABLE recurring_tasks (
+  id              INTEGER PRIMARY KEY,
+  title           TEXT NOT NULL,
+  description     TEXT NOT NULL DEFAULT '',
+  direction_id    INTEGER NOT NULL REFERENCES directions(id),
+  assignee_id     INTEGER REFERENCES members(id),
+  priority        TEXT NOT NULL DEFAULT 'normal',
+  schedule_kind   TEXT NOT NULL CHECK (schedule_kind IN ('daily','weekly','monthly')),
+  weekdays        TEXT,                             -- '1,3,5', 0 — воскресенье
+  month_day       INTEGER,                          -- 1–31; нет такого числа — последний день
+  create_time     TEXT NOT NULL DEFAULT '10:00',    -- по Москве
+  due_offset_days INTEGER,                          -- NULL — без срока, 0 — в тот же день
+  due_time        TEXT,
+  is_active       INTEGER NOT NULL DEFAULT 1,
+  creator_id      INTEGER NOT NULL REFERENCES members(id),
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
 
 -- Журнал: история изменений и комментарии.
 CREATE TABLE task_events (
@@ -325,6 +346,9 @@ REST и JSON под `/api`. Сессия — cookie `sid` в браузере и
 | `POST /api/tasks/:id/comments` | владелец, участник | `{text}` — комментарий в журнал (опционально, задача 1.11) |
 | `POST /api/tasks/:id/solution` | владелец, участник | `{commentId, kind}` — закрепить комментарий как «Решение» или «Выполнено» (добавлено 09.12) |
 | `DELETE /api/tasks/:id/solution` | владелец, участник | Открепить решение |
+| `GET /api/recurring` | вошедший | Регулярные задачи (добавлено 10.12) |
+| `POST /api/recurring` | владелец, участник | Создать: название, описание, направление, исполнитель, срочность, `schedule` (`daily`, `weekly` с `days`, `monthly` с `day`), `createTime` (по умолчанию 10:00), `dueOffsetDays`, `dueTime`, `isActive` |
+| `PUT /api/recurring/:id`, `DELETE` | автор, владелец | Изменить целиком (в том числе пауза) или удалить |
 | `DELETE /api/tasks/:id` | постановщик, владелец | Мягкое удаление |
 | `GET /api/directions`, `POST`, `PATCH /:id` | читать — все, менять — владелец | Список, создание, правка, архив |
 | `GET /api/members`, `POST`, `PATCH /:id` | читать — все, менять — владелец | Имя, инициалы, роль, отключение (сессии удаляются сразу) |
@@ -599,6 +623,7 @@ const expected = createHmac('sha256', secret).update(checkString).digest('hex');
 | Дайджест | Пн–пт, `digest_time` |
 | Вечерний список невзятых задач | Пн–пт, `evening_time` |
 | Оповещение о просрочке | Проверка каждую минуту, окно досылки — 3 часа |
+| Регулярные задачи | Проверка каждую минуту: в `create_time` в дни расписания, окно досылки — 3 часа |
 | Недельная сводка | Пятница, `weekly_time` |
 | Напоминания «срок завтра» | Ежедневно, `due_reminder_time` |
 | Бэкап базы | Ежедневно, 03:30 |
@@ -921,6 +946,16 @@ Dockerfile — двухэтапный: сборка на `node:26-bookworm-slim`
 - [x] «Решение» и «Выполнено»: `#решение` и `#выполнено` в группе, закрепление комментария на доске.
 - [x] Оповещение о просрочке в группу и вечерний список невзятых задач в 18:00.
 - [x] Уведомления обо всех событиях задачи: статусы, правки, блокировка, комментарии, решения, удаление; ответ в группе о закрытии.
+- [x] Регулярные задачи по расписанию: раздел «Регулярные» на доске, создание задач планировщиком.
+
+### Регулярные задачи (добавлено 10.12 по просьбе владельца)
+
+- Раздел «Регулярные» на доске. Создают владелец и участники, меняют, ставят на паузу и удаляют автор и владелец.
+- Расписание: каждый день, по будням, по выбранным дням недели или раз в месяц. Если такого числа в месяце нет, задача создаётся в последний день месяца. Время создания по умолчанию 10:00.
+- Срок: без срока, в тот же день или через N дней, время срока необязательно.
+- В назначенный момент бот создаёт задачу в «Новых» со значком 🔁, в журнале — «создал(а) задачу по расписанию». Постановщик — автор образца; если он отключён — владелец из `.env`. Исполнитель получает обычное уведомление о назначении.
+- Прошлая задача из того же образца может быть не закрыта — новая всё равно создаётся.
+- Одна задача на образец и дату (ключ `recurring:<id>:<дата>` в `sent_log`). Время до создания образца не считается. Если задачу создать не удалось (направление в архиве, исполнитель отключён), владелец получает сообщение один раз.
 
 Приёмка: неделя реальной работы. Каждое утро приходит дайджест, в пятницу — сводка, дублей нет, задачи из сообщений попадают в правильные направления.
 

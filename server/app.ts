@@ -11,6 +11,7 @@ import { adminRoutes } from './routes/admin.js';
 import { authRoutes } from './routes/auth.js';
 import { boardRoutes } from './routes/board.js';
 import { healthRoutes } from './routes/health.js';
+import { recurringRoutes } from './routes/recurring.js';
 import { taskRoutes } from './routes/tasks.js';
 import { registerSecurityHeaders } from './security.js';
 
@@ -65,6 +66,7 @@ export async function buildApp({
   await app.register(authRoutes, { ctx });
   await app.register(boardRoutes, { ctx });
   await app.register(taskRoutes, { ctx });
+  await app.register(recurringRoutes, { ctx });
   await app.register(adminRoutes, { ctx });
 
   const hasWeb = existsSync(resolve(webDir, 'index.html'));

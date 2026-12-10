@@ -7,6 +7,7 @@ import { Archive } from './pages/Archive';
 import { Board } from './pages/Board';
 import { Login } from './pages/Login';
 import { NoAccess } from './pages/NoAccess';
+import { Recurring } from './pages/Recurring';
 import { Settings } from './pages/Settings';
 import { isMiniApp, startTaskId } from './tg';
 
@@ -56,6 +57,9 @@ function SignedIn({ me }: { me: Me }) {
     <Switch>
       <Route path="/archive">
         <Archive me={me} board={data} />
+      </Route>
+      <Route path="/recurring">
+        <Recurring me={me} board={data} />
       </Route>
       <Route path="/settings">
         <Settings me={me} board={data} />

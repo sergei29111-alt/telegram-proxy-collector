@@ -8,6 +8,8 @@ export type Action =
   | 'task.block'
   | 'task.comment'
   | 'task.delete'
+  | 'recurring.create'
+  | 'recurring.edit'
   | 'admin';
 
 export type StatusMove =
@@ -19,7 +21,7 @@ export type StatusMove =
 
 interface TaskRef {
   creatorId: number;
-  assigneeId: number | null;
+  assigneeId?: number | null;
 }
 
 const isOwner = (a: Actor) => a.role === 'owner';
@@ -36,6 +38,11 @@ export function can(actor: Actor | null | undefined, action: Action, task?: Task
     case 'task.comment':
       return canWrite(actor);
     case 'task.delete':
+      return isOwner(actor) || (canWrite(actor) && task?.creatorId === actor.id);
+    // Регулярные задачи: создают владелец и участники, меняют автор и владелец.
+    case 'recurring.create':
+      return canWrite(actor);
+    case 'recurring.edit':
       return isOwner(actor) || (canWrite(actor) && task?.creatorId === actor.id);
     case 'admin':
       return isOwner(actor);

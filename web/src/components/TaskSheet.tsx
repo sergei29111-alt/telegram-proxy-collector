@@ -323,7 +323,7 @@ function describeEvent(
     v ? formatDueDate(v.slice(0, 10), v.slice(11) || null) : 'без срока';
   switch (e.type) {
     case 'created':
-      return 'создал(а) задачу';
+      return e.note ? `создал(а) задачу ${e.note}` : 'создал(а) задачу';
     case 'status':
       return `статус: ${STATUS_LABEL[e.fromValue as Status] ?? e.fromValue} → ${STATUS_LABEL[e.toValue as Status] ?? e.toValue}`;
     case 'assignee':

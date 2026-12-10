@@ -66,13 +66,13 @@ function checkVersion(row: TaskRow, expected: number | undefined) {
   }
 }
 
-function checkDirection(tx: Tx, id: number) {
+export function checkDirection(tx: Tx | Db, id: number) {
   const d = tx.select().from(directions).where(eq(directions.id, id)).get();
   if (!d) throw new ApiError('VALIDATION', 'Такого направления нет');
   if (d.archivedAt) throw new ApiError('VALIDATION', 'Направление в архиве');
 }
 
-function checkAssignee(tx: Tx, id: number | null) {
+export function checkAssignee(tx: Tx | Db, id: number | null) {
   if (id === null) return;
   const m = tx.select().from(members).where(eq(members.id, id)).get();
   if (!m || !m.isActive) throw new ApiError('VALIDATION', 'Исполнитель не найден или отключён');
@@ -98,6 +98,8 @@ export function createTask(
   actor: Actor,
   input: Omit<CreateTaskInput, 'dueTime'> & { dueTime?: string | null },
   source?: Source,
+  /** Задачу создал бот по регулярной задаче с этим id. */
+  recurringId?: number,
 ): Task {
   if (!can(actor, 'task.create')) throw forbidden('Наблюдатель не может создавать задачи');
   const at = ctx.now().toISOString();
@@ -119,12 +121,15 @@ export function createTask(
         srcChatId: source?.chatId ?? null,
         srcThreadId: source?.threadId ?? null,
         srcMessageId: source?.messageId ?? null,
+        recurringId: recurringId ?? null,
         createdAt: at,
         updatedAt: at,
       })
       .returning()
       .get();
-    writeEvents(tx, created.id, actor.id, at, [{ type: 'created' }]);
+    writeEvents(tx, created.id, actor.id, at, [
+      { type: 'created', note: recurringId ? 'по расписанию' : null },
+    ]);
     return created;
   });
   ctx.version.bump();

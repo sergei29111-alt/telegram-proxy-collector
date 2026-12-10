@@ -42,6 +42,11 @@ export function Card(props: CardProps) {
       onClick={() => onOpen(task)}
     >
       <button type="button" className="card-title">
+        {task.recurringId !== null && (
+          <span className="recurring-mark" title="Регулярная задача">
+            🔁{' '}
+          </span>
+        )}
         {task.title}
       </button>
       <div className="meta">

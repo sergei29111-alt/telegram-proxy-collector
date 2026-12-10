@@ -1,6 +1,8 @@
+import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { sentLog } from '../db/schema.js';
+import { directions, sentLog, tasks } from '../db/schema.js';
 import { defaultSettings } from '../db/seed.js';
+import { createRecurring } from '../services/recurring.js';
 import { changeStatus, createTask, updateTask } from '../services/tasks.js';
 import { alice, BOB, testContext } from '../test-utils.js';
 import { type JobDeps, runScheduled, slotsToRun } from './scheduler.js';
@@ -252,5 +254,43 @@ describe('отправка по расписанию', () => {
         /^Не взяты в работу на конец дня, 09\.12\n\nБорис\n• <a href=.+>Новая<\/a>\n\nНе взято в работу: 1$/,
       ),
     ]);
+  });
+
+  it('регулярная задача: создаётся по расписанию, ошибка — владельцу один раз', async () => {
+    const s = setup('2026-12-07T09:00:00'); // понедельник
+    const owner: string[] = [];
+    const deps: JobDeps = {
+      ctx: s.ctx,
+      backupDir: '',
+      log: { info: () => {}, error: () => {} } as never,
+      notifyOwner: async (text) => owner.push(text),
+    };
+    const input = {
+      title: 'Отчёт',
+      description: '',
+      directionId: 1,
+      assigneeId: BOB,
+      priority: 'normal' as const,
+      schedule: { kind: 'daily' as const },
+      createTime: '10:00',
+      dueOffsetDays: 0,
+      dueTime: null,
+      isActive: true,
+    };
+    createRecurring(s.ctx, alice, input);
+    createRecurring(s.ctx, alice, { ...input, title: 'Сломанная', directionId: 2 });
+    s.ctx.db.update(directions).set({ archivedAt: 'x' }).where(eq(directions.id, 2)).run();
+    s.setNow('2026-12-07T10:00:00');
+    await runScheduled(deps);
+    s.setNow('2026-12-07T10:01:00');
+    await runScheduled(deps);
+    expect(
+      s.ctx.db
+        .select()
+        .from(tasks)
+        .all()
+        .map((t) => t.title),
+    ).toEqual(['Отчёт']);
+    expect(owner).toEqual(['⚠️ Регулярная задача «Сломанная» не создана: Направление в архиве']);
   });
 });

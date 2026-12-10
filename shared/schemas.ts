@@ -164,3 +164,47 @@ export const ArchiveQuery = z.object({
 export const WebAppLoginInput = z
   .object({ initData: z.string({ error: 'Нет данных входа' }).min(1).max(8192) })
   .strict();
+
+// ── Регулярные задачи (добавлено 10.12) ──
+
+const ScheduleInput = z.discriminatedUnion(
+  'kind',
+  [
+    z.object({ kind: z.literal('daily') }),
+    z.object({
+      kind: z.literal('weekly'),
+      days: z
+        .array(z.number().int().min(0).max(6))
+        .min(1, 'Выберите хотя бы один день недели')
+        .max(7)
+        .transform((d) => [...new Set(d)].sort((a, b) => a - b)),
+    }),
+    z.object({
+      kind: z.literal('monthly'),
+      day: z.number({ error: 'Укажите число месяца' }).int().min(1).max(31, 'Число — от 1 до 31'),
+    }),
+  ],
+  { error: 'Укажите расписание' },
+);
+
+export const RecurringInput = z
+  .object({
+    title,
+    description: description.default(''),
+    directionId: id,
+    assigneeId: id.nullable().default(null),
+    priority: z.enum(PRIORITIES).default('normal'),
+    schedule: ScheduleInput,
+    createTime: time.default('10:00'),
+    dueOffsetDays: z
+      .number()
+      .int()
+      .min(0, 'Срок — от 0 до 60 дней')
+      .max(60, 'Срок — от 0 до 60 дней')
+      .nullable()
+      .default(0),
+    dueTime: dueTime.default(null),
+    isActive: z.boolean().default(true),
+  })
+  .strict();
+export type RecurringInput = z.infer<typeof RecurringInput>;

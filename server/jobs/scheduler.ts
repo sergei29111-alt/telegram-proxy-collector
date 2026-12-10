@@ -3,7 +3,8 @@
 // Бэкап и уборка — обычные cron-задания. Дайджест, вечерний список, сводка и «срок завтра»
 // проверяются раз в минуту: время берётся из настроек, каждая отправка помечается в sent_log
 // и не повторяется. После перезапуска пропущенная отправка уходит, если с назначенного времени
-// прошло меньше 3 часов. Там же раз в минуту — оповещения о задачах, у которых прошло время срока.
+// прошло меньше 3 часов. Там же раз в минуту — регулярные задачи по расписанию и оповещения
+// о задачах, у которых прошло время срока.
 import { Cron } from 'croner';
 import type { FastifyBaseLogger } from 'fastify';
 import { addDays, TIMEZONE, todayMsk, weekdayOf } from '../../shared/dates.js';
@@ -12,6 +13,7 @@ import { cleanupExpired } from '../auth/sessions.js';
 import type { AppContext } from '../context.js';
 import { dailyBackup } from '../services/backup.js';
 import { claimSent, releaseSent, sendDueReminders } from '../services/notify.js';
+import { runRecurring } from '../services/recurring.js';
 import {
   PartialSendError,
   sendDigest,
@@ -52,6 +54,16 @@ export const JOBS = {
   },
   async evening({ ctx, log }: JobDeps) {
     log.info({ parts: await sendEvening(ctx) }, 'вечерний список отправлен');
+  },
+  async recurring({ ctx, log, notifyOwner }: JobDeps) {
+    const { created, failed } = runRecurring(ctx, CATCH_UP_MS);
+    if (created.length > 0) log.info({ tasks: created }, 'созданы регулярные задачи');
+    for (const f of failed) {
+      log.error({ recurringId: f.recurringId, message: f.message }, 'регулярная задача не создана');
+      await notifyOwner(`⚠️ Регулярная задача «${f.title}» не создана: ${f.message}`).catch(
+        () => {},
+      );
+    }
   },
   async overdue({ ctx, log }: JobDeps) {
     const tasks = await sendOverdueAlerts(ctx, CATCH_UP_MS);
@@ -115,10 +127,12 @@ export async function runScheduled(deps: JobDeps): Promise<void> {
       log.error({ job: slot.job, message: errorMessage(e), partial }, 'отправка не удалась');
     }
   }
-  try {
-    await JOBS.overdue(deps);
-  } catch (e) {
-    log.error({ job: 'overdue', message: errorMessage(e) }, 'отправка не удалась');
+  for (const job of ['recurring', 'overdue'] as const) {
+    try {
+      await JOBS[job](deps);
+    } catch (e) {
+      log.error({ job, message: errorMessage(e) }, 'отправка не удалась');
+    }
   }
 }
 

@@ -27,6 +27,7 @@ export function toTask(r: TaskRow): Task {
             at: r.solutionAt,
           }
         : null,
+    recurringId: r.recurringId,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     doneAt: r.doneAt,
