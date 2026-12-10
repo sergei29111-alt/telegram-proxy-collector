@@ -31,7 +31,7 @@ describe('/start в личке', () => {
     await t.bot.handleUpdate(t.privateMessage('/start', ALICE, { username: 'alice' }));
     expect(t.sent()[0]?.payload).toEqual({
       chat_id: ALICE,
-      text: 'Уведомления будут приходить сюда. Что присылать, можно выбрать командой /settings или в настройках доски.',
+      text: 'Сообщения о задачах бот пишет в группу команды. Когда вас там упоминать, можно выбрать командой /settings или в настройках доски.',
       reply_markup: {
         inline_keyboard: [
           [{ text: 'Открыть доску', web_app: { url: 'https://board.example.ru/' } }],

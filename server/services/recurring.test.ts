@@ -135,7 +135,10 @@ describe('создание задач по расписанию', () => {
     });
     expect(task.events[0]).toMatchObject({ type: 'created', note: 'по расписанию' });
     await flushNotifications();
-    expect(s.sent.map((m) => m.chatId)).toEqual([BOB]);
+    // Объявление в «Задачнике» с упоминанием исполнителя.
+    expect(s.sent.map((m) => m.text.split('\n')[0])).toEqual([
+      `🔁 Задача по расписанию #${task.task.id}: Отчёт по продажам`,
+    ]);
 
     s.setNow('2026-12-08T10:00:00'); // вторник — не по расписанию
     expect(s.run().created).toEqual([]);

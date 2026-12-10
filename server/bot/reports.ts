@@ -188,16 +188,32 @@ export function weeklyParts(input: WeeklyInput): string[] {
   return splitBlocks(blocks);
 }
 
+export interface MentionPerson {
+  id: number;
+  name: string;
+  username: string | null;
+}
+
 /**
- * Упоминание исполнителя: @username, без него — ссылка tg://user, которая тоже
- * присылает человеку уведомление.
+ * Упоминание участника: @username, без него — ссылка tg://user, которая тоже присылает
+ * человеку уведомление. ping = false — просто имя, без оповещения.
  */
-export function mention(t: Pick<ReportTask, 'assignee' | 'assigneeId' | 'assigneeUsername'>) {
-  if (t.assigneeUsername) return `@${escapeHtml(t.assigneeUsername)}`;
-  if (t.assigneeId && t.assignee) {
-    return `<a href="tg://user?id=${t.assigneeId}">${escapeHtml(t.assignee)}</a>`;
-  }
-  return 'без исполнителя';
+export function memberMention(p: MentionPerson, ping = true): string {
+  if (!ping) return escapeHtml(p.name);
+  if (p.username) return `@${escapeHtml(p.username)}`;
+  return `<a href="tg://user?id=${p.id}">${escapeHtml(p.name)}</a>`;
+}
+
+/** Упоминание исполнителя задачи. */
+export function mention(
+  t: Pick<ReportTask, 'assignee' | 'assigneeId' | 'assigneeUsername'>,
+  ping = true,
+) {
+  if (!t.assigneeId || !t.assignee) return 'без исполнителя';
+  return memberMention(
+    { id: t.assigneeId, name: t.assignee, username: t.assigneeUsername ?? null },
+    ping,
+  );
 }
 
 /** Оповещение в группу: у задач только что прошло время срока. */
@@ -209,6 +225,22 @@ export function overdueAlertParts(tasks: ReportTask[], today: string, bot: strin
     return `• ${link(bot, t)} — ${notes.filter(Boolean).join(', ')}`;
   });
   return splitBlocks([head, ...lines]);
+}
+
+/**
+ * «Срок завтра» в группу: задачи с исполнителем, у которых завтра срок. Исполнитель упомянут,
+ * если не выключил это в настройках (ping = false).
+ */
+export function dueTomorrowParts(
+  tasks: (ReportTask & { ping: boolean })[],
+  tomorrow: string,
+  bot: string,
+): string[] {
+  const lines = tasks.map((t) => {
+    const notes = [t.dueTime && `до ${t.dueTime}`, mention(t, t.ping)];
+    return `• ${link(bot, t)} — ${notes.filter(Boolean).join(', ')}`;
+  });
+  return splitBlocks([`📅 Завтра срок, ${formatShort(tomorrow)}`, ...lines]);
 }
 
 export const EVENING_EMPTY = 'Все задачи взяты в работу';

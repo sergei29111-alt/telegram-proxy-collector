@@ -37,12 +37,10 @@ function MyNotifications({ me }: { me: Me }) {
   );
   return (
     <section className="panel">
-      <h3>Мои уведомления</h3>
+      <h3>Когда меня упоминать</h3>
       <p className="muted small">
-        Бот присылает их в личку.{' '}
-        {me.canDm
-          ? 'Личка с ботом открыта.'
-          : `Нажмите Start в @${me.botUsername}, чтобы они приходили.`}
+        Бот пишет о задачах в группу, в топик дайджеста. Если вас упомянули, Telegram пришлёт
+        оповещение. Отметьте, в каких случаях это нужно.
       </p>
       {(Object.keys(NOTIFY_LABEL) as (keyof NotifySettings)[]).map((k) => (
         <label key={k} className="check">

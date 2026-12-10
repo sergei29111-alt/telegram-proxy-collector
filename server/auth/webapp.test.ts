@@ -63,15 +63,12 @@ describe('POST /api/auth/webapp и Bearer', () => {
   let ctx: AppContext;
   let app: FastifyInstance;
   let sent: { chatId: number; text: string }[];
-  let dmError: unknown;
 
   beforeEach(async () => {
     ctx = testContext({ now: () => new Date(NOW) });
     sent = [];
-    dmError = null;
     ctx.telegram = {
       sendMessage: async (chatId, text) => {
-        if (dmError) throw dmError;
         sent.push({ chatId, text });
         return {};
       },
@@ -133,26 +130,5 @@ describe('POST /api/auth/webapp и Bearer', () => {
   it('отключённый участник — 403', async () => {
     ctx.db.update(members).set({ isActive: false }).where(eq(members.id, ALICE)).run();
     expect((await login(initData(alice))).statusCode).toBe(403);
-  });
-
-  it('dm-check: бот написал — уведомления включены; 403 — выключены', async () => {
-    const { token } = (await login(initData({ ...alice, allows_write_to_pm: false }))).json();
-    const check = () =>
-      app.inject({
-        method: 'POST',
-        url: '/api/me/dm-check',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        payload: {},
-      });
-
-    let res = await check();
-    expect(res.json()).toEqual({ canDm: true });
-    expect(sent[0]?.chatId).toBe(ALICE);
-    expect(sent[0]?.text).toContain('Уведомления включены');
-
-    dmError = Object.assign(new Error('Forbidden'), { error_code: 403 });
-    res = await check();
-    expect(res.json()).toEqual({ canDm: false });
-    expect(ctx.db.select().from(members).where(eq(members.id, ALICE)).get()?.canDm).toBe(false);
   });
 });

@@ -18,7 +18,7 @@ import type { Db } from '../db/client.js';
 import { directions, members, type TaskRow, taskEvents, tasks } from '../db/schema.js';
 import { ApiError, forbidden, notFound } from '../errors.js';
 import { toEvent, toTask } from './mappers.js';
-import { type ChangeEvent, type ChangeExtra, taskChanged } from './notify.js';
+import { type ChangeEvent, type ChangeExtra, type GroupOrigin, taskChanged } from './notify.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -89,6 +89,9 @@ export interface Source {
   messageId: number;
 }
 
+const originOf = (source?: Source): GroupOrigin | undefined =>
+  source && { threadId: source.threadId, messageId: source.messageId };
+
 /** Срок одной строкой для журнала: «2026-12-05» или «2026-12-05 15:00». */
 const dueValue = (date: string | null, time: string | null) =>
   date === null ? null : time ? `${date} ${time}` : date;
@@ -134,7 +137,7 @@ export function createTask(
   });
   ctx.version.bump();
   const task = toTask(row);
-  taskChanged(ctx, { actorId: actor.id, before: null, after: task });
+  taskChanged(ctx, { actorId: actor.id, before: null, after: task, origin: originOf(source) });
   return task;
 }
 
@@ -214,7 +217,7 @@ interface FinishOptions extends StatusOptions {
   extra?: ChangeExtra;
 }
 
-/** После изменения: версия доски и личные уведомления. */
+/** После изменения: версия доски и сообщение о задаче в группе. */
 function finish(ctx: AppContext, actor: Actor, result: Result, opts: FinishOptions = {}): Task {
   const task = toTask(result.row);
   if (!result.changed) return task;
@@ -227,7 +230,7 @@ function finish(ctx: AppContext, actor: Actor, result: Result, opts: FinishOptio
     note: opts.note,
     extra: opts.extra,
     solution: opts.solution,
-    fromGroup: opts.fromGroup,
+    origin: opts.origin,
   });
   return task;
 }
@@ -244,8 +247,8 @@ function save(tx: Tx, old: TaskRow, set: Partial<TaskRow>, at: string): TaskRow 
 export interface StatusOptions {
   /** Статус сменили через «Выполнено»: текст решения попадёт в уведомление. */
   solution?: { kind: SolutionKind; text: string };
-  /** Изменение пришло из группы — бот там уже ответил. */
-  fromGroup?: boolean;
+  /** Изменение пришло из сообщения в группе. */
+  origin?: GroupOrigin;
 }
 
 export function changeStatus(
@@ -385,15 +388,14 @@ export function attachSolution(
         : null;
   }
   const solution = { kind: input.kind, text: input.text };
+  const origin = originOf(input.source);
   let task = finish(
     ctx,
     actor,
     result,
-    moved ? {} : { extra: { kind: 'solution', solution: input.kind, text: input.text } },
+    moved ? {} : { extra: { kind: 'solution', solution: input.kind, text: input.text }, origin },
   );
-  if (moved) {
-    task = changeStatus(ctx, actor, id, { status: moved }, { solution, fromGroup: !!input.source });
-  }
+  if (moved) task = changeStatus(ctx, actor, id, { status: moved }, { solution, origin });
   return { task, moved };
 }
 

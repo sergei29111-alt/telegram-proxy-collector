@@ -3,10 +3,9 @@ import type { FastifyInstance } from 'fastify';
 import { ArchiveQuery, MePatch } from '../../shared/schemas.js';
 import type { Me, NotifySettings } from '../../shared/types.js';
 import { me, requireMember } from '../auth/plugin.js';
-import { dmWelcomeText } from '../bot/texts.js';
 import type { AppContext } from '../context.js';
 import { type MemberRow, members } from '../db/schema.js';
-import { ApiError, parse } from '../errors.js';
+import { parse } from '../errors.js';
 import { getArchive, getBoard } from '../services/board.js';
 import { NOTIFY_COLUMN, notifySettingsOf } from '../services/notify.js';
 
@@ -46,25 +45,6 @@ export async function boardRoutes(app: FastifyInstance, { ctx }: { ctx: AppConte
       .returning()
       .get();
     return toMe(row, ctx.config.BOT_USERNAME);
-  });
-
-  // Бот пробует написать в личку: получилось — уведомления включены (раздел 8 плана).
-  app.post('/api/me/dm-check', async (req) => {
-    const member = me(req);
-    if (!ctx.telegram) throw new ApiError('INTERNAL', 'Бот сейчас недоступен, попробуйте позже');
-    let canDm: boolean;
-    try {
-      await ctx.telegram.sendMessage(member.id, dmWelcomeText());
-      canDm = true;
-    } catch (e) {
-      const code = (e as { error_code?: number }).error_code;
-      if (code !== 403 && code !== 400) {
-        throw new ApiError('INTERNAL', 'Telegram не ответил, попробуйте через минуту');
-      }
-      canDm = false;
-    }
-    ctx.db.update(members).set({ canDm }).where(eq(members.id, member.id)).run();
-    return { canDm };
   });
 
   app.get('/api/board', async () => getBoard(ctx));

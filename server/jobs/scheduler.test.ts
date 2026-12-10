@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { directions, sentLog, tasks } from '../db/schema.js';
 import { defaultSettings } from '../db/seed.js';
+import { flushNotifications } from '../services/notify.js';
 import { createRecurring } from '../services/recurring.js';
 import { changeStatus, createTask, updateTask } from '../services/tasks.js';
 import { alice, BOB, testContext } from '../test-utils.js';
@@ -125,6 +126,8 @@ describe('отправка по расписанию', () => {
         priority: 'normal',
       });
     }
+    await flushNotifications();
+    s.sent.length = 0;
     s.failWhen((n) => n >= 1);
     await s.tick();
     s.failWhen(null);
@@ -144,14 +147,18 @@ describe('отправка по расписанию', () => {
       dueDate: '2026-12-10',
       priority: 'normal',
     });
+    await flushNotifications();
     s.sent.length = 0;
     s.setNow('2026-12-09T10:00:00');
     await s.tick();
     s.setNow('2026-12-09T10:01:00');
     await s.tick();
-    const reminders = s.sent.filter((m) => m.text.startsWith('Завтра срок'));
+    const reminders = s.sent.filter((m) => m.text.startsWith('📅 Завтра срок'));
     expect(reminders).toEqual([
-      { chatId: BOB, text: 'Завтра срок задачи #1: Отчёт\nИнфографика · до 10.12' },
+      {
+        chatId: GROUP,
+        text: `📅 Завтра срок, 10.12\n• <a href="https://t.me/team_board_bot?startapp=task_1">Отчёт</a> — <a href="tg://user?id=${BOB}">Борис</a>`,
+      },
     ]);
   });
 
@@ -166,6 +173,7 @@ describe('отправка по расписанию', () => {
       dueTime: '15:30',
       priority: 'normal',
     });
+    await flushNotifications();
     s.sent.length = 0;
     s.setNow('2026-12-09T15:29:59');
     await s.tick();
@@ -184,7 +192,8 @@ describe('отправка по расписанию', () => {
     updateTask(s.ctx, alice, t.id, { expectedVersion: t.version, dueTime: '16:00' });
     s.setNow('2026-12-09T16:00:00');
     await s.tick();
-    expect(s.sent.filter((m) => m.chatId === GROUP)).toHaveLength(2);
+    await flushNotifications();
+    expect(s.sent.filter((m) => m.text.startsWith('⏰'))).toHaveLength(2);
   });
 
   it('просрочка: без оповещения у закрытых, без времени и созданных уже после срока', async () => {
@@ -201,6 +210,7 @@ describe('отправка по расписанию', () => {
     createTask(s.ctx, alice, { ...base, title: 'Без времени' });
     s.setNow('2026-12-09T15:20:00');
     createTask(s.ctx, alice, { ...base, title: 'Задним числом', dueTime: '15:10' });
+    await flushNotifications();
     s.sent.length = 0;
     await s.tick();
     expect(s.sent).toEqual([]);
@@ -217,6 +227,8 @@ describe('отправка по расписанию', () => {
       dueTime: '15:30',
       priority: 'normal',
     });
+    await flushNotifications();
+    s.sent.length = 0;
     s.setNow('2026-12-09T15:30:00');
     s.failWhen(() => true);
     await s.tick();
@@ -244,6 +256,7 @@ describe('отправка по расписанию', () => {
     createTask(s.ctx, alice, { ...base, title: 'Новая' });
     const taken = createTask(s.ctx, alice, { ...base, title: 'В работе' });
     changeStatus(s.ctx, alice, taken.id, { status: 'in_progress', expectedVersion: taken.version });
+    await flushNotifications();
     s.sent.length = 0;
     s.setNow('2026-12-09T18:00:00');
     await s.tick();

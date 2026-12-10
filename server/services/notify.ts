@@ -1,25 +1,25 @@
-// Личные уведомления (раздел 8 плана). Ответ 403 (бота заблокировали или не запускали) →
-// can_dm = 0, удачная отправка → can_dm = 1: плашка «Включите уведомления» на доске
-// пропадает сама.
-import { and, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
+// Сообщения о задачах. С 10.12 (решение владельца) все они идут в группу, в топик дайджеста
+// («Задачник»), с упоминанием тех, кого событие касается. В личку бот пишет только про вход
+// и доступ: ответ 403 (бота заблокировали или не запускали) → can_dm = 0, удачная отправка →
+// can_dm = 1.
+import { and, eq } from 'drizzle-orm';
 import { InlineKeyboard } from 'grammy';
-import { addDays, inTimeRange, mskTime, todayMsk } from '../../shared/dates.js';
+import { inTimeRange, mskTime } from '../../shared/dates.js';
 import type { EventType, NotifySettings, SolutionKind, Task } from '../../shared/types.js';
-import { webAppUrl } from '../bot/board.js';
 import { taskAppLink } from '../bot/links.js';
+import { escapeHtml, memberMention } from '../bot/reports.js';
 import {
-  assignedText,
   blockedText,
   changeLines,
   commentText,
   deletedText,
-  dueTomorrowText,
   OPEN_TASK_BUTTON,
   returnedText,
   reviewText,
   solutionPinnedText,
   solutionUnpinnedText,
   statusChangedText,
+  taskAnnouncedText,
   taskClosedGroupText,
   taskEditedText,
   unblockedText,
@@ -57,18 +57,20 @@ function setCanDm(ctx: AppContext, id: number, canDm: boolean) {
   ctx.db.update(members).set({ canDm }).where(eq(members.id, id)).run();
 }
 
-/** В тихие часы уведомления приходят без звука. */
+/** В тихие часы сообщения приходят без звука. */
 export function isQuiet(ctx: AppContext): boolean {
   const { from, to } = getSettings(ctx).quiet_hours;
   return inTimeRange(mskTime(ctx.now()), from, to);
 }
 
-/** [Открыть]: в личке — web_app-кнопка на карточку, без https-адреса — прямая ссылка. */
-export function openTaskKeyboard(ctx: AppContext, taskId: number): InlineKeyboard {
-  const url = webAppUrl(ctx.config);
-  return url
-    ? new InlineKeyboard().webApp(OPEN_TASK_BUTTON, `${url}?task=${taskId}`)
-    : new InlineKeyboard().url(OPEN_TASK_BUTTON, taskAppLink(ctx.config.BOT_USERNAME, taskId));
+/** Топик, куда бот пишет о задачах: топик дайджеста («Задачник»). null — General. */
+export function notifyTopic(ctx: AppContext): number | null {
+  return getSettings(ctx).digest_topic_id;
+}
+
+/** Один и тот же топик; null и 1 — General. */
+export function sameTopic(a: number | null, b: number | null): boolean {
+  return (a ?? 1) === (b ?? 1);
 }
 
 /** Переключатель уведомления → столбец members. */
@@ -82,7 +84,7 @@ export const NOTIFY_COLUMN = {
   comments: 'notifyComments',
 } as const satisfies Record<keyof NotifySettings, keyof MemberRow>;
 
-type NotifyFlag = (typeof NOTIFY_COLUMN)[keyof NotifySettings];
+export type NotifyFlag = (typeof NOTIFY_COLUMN)[keyof NotifySettings];
 
 export function notifySettingsOf(m: MemberRow): NotifySettings {
   const result = {} as NotifySettings;
@@ -90,20 +92,6 @@ export function notifySettingsOf(m: MemberRow): NotifySettings {
     result[key as keyof NotifySettings] = m[column];
   }
   return result;
-}
-
-async function notifyMember(
-  ctx: AppContext,
-  member: MemberRow | undefined,
-  flag: NotifyFlag,
-  text: string,
-  taskId: number,
-): Promise<DmResult | null> {
-  if (!member?.isActive || !member[flag]) return null;
-  return sendDm(ctx, member.id, text, {
-    reply_markup: openTaskKeyboard(ctx, taskId),
-    ...(isQuiet(ctx) && { disable_notification: true }),
-  });
 }
 
 // Отправки идут в фоне и не задерживают ответ API. Тесты дожидаются их через flushNotifications.
@@ -136,6 +124,12 @@ export type ChangeExtra =
   | { kind: 'unpin'; solution: SolutionKind }
   | { kind: 'deleted' };
 
+/** Сообщение группы, из которого пришло изменение. */
+export interface GroupOrigin {
+  threadId: number | null;
+  messageId: number;
+}
+
 export interface TaskChange {
   actorId: number;
   /** null — задачу только что создали. */
@@ -147,56 +141,68 @@ export interface TaskChange {
   extra?: ChangeExtra;
   /** Статус сменили через «Выполнено». */
   solution?: { kind: SolutionKind; text: string };
-  /** Изменение пришло из группы — там бот уже ответил. */
-  fromGroup?: boolean;
+  /** Изменение пришло из сообщения в группе. */
+  origin?: GroupOrigin;
 }
 
-interface Outgoing {
-  memberId: number;
-  flag: NotifyFlag;
+/** Кого упомянуть и по какому переключателю. */
+type People = Map<number, NotifyFlag>;
+
+interface Notice {
   text: string;
+  people: People;
+  /** Новая задача: строка «Исполнитель: …» вместо простого списка упоминаний. */
+  announce?: boolean;
 }
 
 /**
- * Уведомления о событии задачи — сразу после изменения (раздел 8 плана, «Личные уведомления»).
- * Получатели — постановщик и исполнитель (при смене исполнителя — и прежний). Автор действия
- * о нём не узнаёт; исключение — назначение на себя. Каждому — одно сообщение на изменение.
+ * Сообщение о событии задачи — сразу после изменения, одно на изменение, в топик дайджеста.
+ * Упомянуты постановщик и исполнитель (при смене исполнителя — и прежний), кроме автора
+ * действия; исключение — назначение на себя. Переключатели в настройках решают, упоминать ли
+ * человека. Если упоминать некого — сообщения нет; новая задача объявляется всегда.
  */
 export function taskChanged(ctx: AppContext, change: TaskChange): void {
   if (!ctx.telegram) return;
   const { actorId, before, after, extra } = change;
   const events = change.events ?? [];
-  const out: Outgoing[] = [];
-  const got = new Set<number>();
-  const send = (id: number | null | undefined, flag: NotifyFlag, text: string) => {
-    if (id === null || id === undefined || got.has(id)) return;
-    got.add(id);
-    out.push({ memberId: id, flag, text });
+  const people: People = new Map();
+  const add = (id: number | null | undefined, flag: NotifyFlag) => {
+    if (id === null || id === undefined || people.has(id)) return;
+    people.set(id, flag);
   };
   const by = findMember(ctx, actorId)?.displayName ?? 'кто-то';
   const info = () => cardInfo(ctx, after);
   const others = [after.creatorId, after.assigneeId, before?.assigneeId].filter(
     (id): id is number => id !== null && id !== undefined && id !== actorId,
   );
-  const toOthers = (flag: NotifyFlag, text: string) => {
-    for (const id of others) send(id, flag, text);
+  const toOthers = (flag: NotifyFlag) => {
+    for (const id of others) add(id, flag);
   };
+  const post = (text: string, announce = false) =>
+    postNotice(ctx, change, { text, people, announce });
 
   if (extra) {
-    if (extra.kind === 'comment') toOthers('notifyComments', commentText(after, by, extra.text));
+    if (extra.kind === 'comment') {
+      toOthers('notifyComments');
+      post(commentText(after, by, extra.text));
+    }
     if (extra.kind === 'solution') {
-      toOthers('notifyComments', solutionPinnedText(after, by, extra.solution, extra.text));
+      toOthers('notifyComments');
+      post(solutionPinnedText(after, by, extra.solution, extra.text));
     }
     if (extra.kind === 'unpin') {
-      toOthers('notifyComments', solutionUnpinnedText(after, by, extra.solution));
+      toOthers('notifyComments');
+      post(solutionUnpinnedText(after, by, extra.solution));
     }
-    if (extra.kind === 'deleted') toOthers('notifyChanges', deletedText(after, by));
-    deliver(ctx, out, after.id);
+    if (extra.kind === 'deleted') {
+      toOthers('notifyChanges');
+      post(deletedText(after, by));
+    }
     return;
   }
 
-  // Назначили исполнителем — новому исполнителю, в том числе если человек назначил себя сам
-  // (решение владельца 09.12). Исключение — «Взять в работу»: смена статуса назначает
+  // Назначили исполнителем — упомянуть нового исполнителя, в том числе если человек назначил
+  // себя сам (решение владельца 09.12). Исключение — «Взять в работу»: смена статуса назначает
   // задачу только на того, кто нажал кнопку.
   const takenByStatus = before !== null && before.status !== after.status;
   if (
@@ -204,15 +210,10 @@ export function taskChanged(ctx: AppContext, change: TaskChange): void {
     after.assigneeId !== (before?.assigneeId ?? null) &&
     !(takenByStatus && after.assigneeId === actorId)
   ) {
-    got.add(after.assigneeId);
-    out.push({
-      memberId: after.assigneeId,
-      flag: 'notifyAssigned',
-      text: assignedText(info(), by),
-    });
+    add(after.assigneeId, 'notifyAssigned');
   }
   if (!before) {
-    deliver(ctx, out, after.id);
+    post(taskAnnouncedText(info(), by, after.recurringId !== null), true);
     return;
   }
 
@@ -221,6 +222,7 @@ export function taskChanged(ctx: AppContext, change: TaskChange): void {
   if (status) {
     const from = before.status;
     const to = after.status;
+    let text = statusChangedText(after, by, from, to, change.note ?? null, change.solution);
     // Ушла на проверку — постановщику; если постановщик отключён — владельцам.
     if (to === 'review') {
       const creator = findMember(ctx, after.creatorId);
@@ -231,9 +233,8 @@ export function taskChanged(ctx: AppContext, change: TaskChange): void {
             .from(members)
             .where(and(eq(members.role, 'owner'), eq(members.isActive, true)))
             .all();
-      for (const m of reviewers) {
-        if (m.id !== actorId) send(m.id, 'notifyReview', reviewText(info(), by, change.solution));
-      }
+      for (const m of reviewers) if (m.id !== actorId) add(m.id, 'notifyReview');
+      text = reviewText(info(), by, change.solution);
     }
     // Вернули с проверки — исполнителю, с причиной.
     if (
@@ -241,16 +242,15 @@ export function taskChanged(ctx: AppContext, change: TaskChange): void {
       (to === 'new' || to === 'in_progress') &&
       after.assigneeId !== actorId
     ) {
-      send(after.assigneeId, 'notifyReturned', returnedText(info(), by, change.note ?? null));
+      add(after.assigneeId, 'notifyReturned');
+      text = returnedText(info(), by, change.note ?? null);
     }
-    toOthers(
-      'notifyStatus',
-      statusChangedText(after, by, from, to, change.note ?? null, change.solution),
-    );
-    if (to === 'done' && !change.fromGroup) background(replyClosedInGroup(ctx, after));
+    toOthers('notifyStatus');
+    const posted = post(text);
+    if (to === 'done' && !change.origin) enqueue(() => replyClosedInGroup(ctx, after, posted));
   } else if (block) {
-    toOthers(
-      'notifyChanges',
+    toOthers('notifyChanges');
+    post(
       block.type === 'blocked'
         ? blockedText(after, by, block.note ?? '')
         : unblockedText(after, by),
@@ -261,37 +261,110 @@ export function taskChanged(ctx: AppContext, change: TaskChange): void {
         ctx.db.select().from(directions).where(eq(directions.id, id)).get()?.name ?? '—',
       member: (id) => findMember(ctx, id)?.displayName ?? '—',
     });
-    if (lines.length > 0) toOthers('notifyChanges', taskEditedText(after, by, lines));
+    if (lines.length === 0) return;
+    toOthers('notifyChanges');
+    post(taskEditedText(after, by, lines));
   }
-  deliver(ctx, out, after.id);
 }
 
-function deliver(ctx: AppContext, out: Outgoing[], taskId: number) {
-  if (out.length === 0) return;
-  background(
-    Promise.all(
-      out.map((o) => notifyMember(ctx, findMember(ctx, o.memberId), o.flag, o.text, taskId)),
-    ),
-  );
+/** Сообщения в группу уходят по очереди, чтобы порядок событий не путался. */
+let queue: Promise<unknown> = Promise.resolve();
+
+function enqueue(send: () => Promise<unknown>) {
+  const next = queue.then(send, send);
+  queue = next.catch(() => {});
+  background(next);
 }
 
-/**
- * Задачу закрыли — ответ на сообщение в группе, из которого её создали. В General
- * message_thread_id не передаётся.
- */
-async function replyClosedInGroup(ctx: AppContext, task: Task): Promise<void> {
-  const groupId = Number(ctx.config.GROUP_CHAT_ID);
-  if (!ctx.telegram || !groupId) return;
-  const src = ctx.db
+function sourceOf(ctx: AppContext, taskId: number) {
+  return ctx.db
     .select({
       chatId: tasks.srcChatId,
       threadId: tasks.srcThreadId,
       messageId: tasks.srcMessageId,
     })
     .from(tasks)
-    .where(eq(tasks.id, task.id))
+    .where(eq(tasks.id, taskId))
     .get();
+}
+
+/** Строка упоминаний: тех, кто выключил переключатель, не упоминаем. */
+function mentionLine(ctx: AppContext, notice: Notice, assigneeId: number | null): string | null {
+  const shown: string[] = [];
+  for (const [id, flag] of notice.people) {
+    if (notice.announce && id === assigneeId) continue;
+    const m = findMember(ctx, id);
+    if (m?.isActive && m[flag]) {
+      shown.push(memberMention({ id: m.id, name: m.displayName, username: m.username }));
+    }
+  }
+  if (notice.announce) {
+    const assignee = assigneeId === null ? undefined : findMember(ctx, assigneeId);
+    const flag = assigneeId === null ? undefined : notice.people.get(assigneeId);
+    const who = assignee
+      ? `Исполнитель: ${memberMention(
+          { id: assignee.id, name: assignee.displayName, username: assignee.username },
+          assignee.isActive && flag !== undefined && assignee[flag],
+        )}`
+      : 'Без исполнителя';
+    return [who, ...shown].join('\n');
+  }
+  return shown.length > 0 ? shown.join(', ') : null;
+}
+
+/**
+ * Отправить сообщение о задаче в топик дайджеста. Если изменение пришло из сообщения в этом же
+ * топике или задачу создали из сообщения в нём — ответом на это сообщение. General — без
+ * message_thread_id. В тихие часы — без звука.
+ */
+function postNotice(ctx: AppContext, change: TaskChange, notice: Notice): boolean {
+  const groupId = Number(ctx.config.GROUP_CHAT_ID);
+  if (!ctx.telegram || !groupId) return false;
+  const telegram = ctx.telegram;
+  const topic = notifyTopic(ctx);
+  const task = change.after;
+  const origin = change.origin && sameTopic(change.origin.threadId, topic) ? change.origin : null;
+  if (!change.before) {
+    // Задачу создали из сообщения группы: бот уже ответил там. В другом топике — объявляем.
+    if (origin) return false;
+  } else if (!origin && notice.people.size === 0) {
+    return false;
+  }
+  const src = origin ? null : sourceOf(ctx, task.id);
+  const replyTo =
+    origin?.messageId ??
+    (src?.messageId && src.chatId === groupId && sameTopic(src.threadId, topic)
+      ? src.messageId
+      : null);
+  const mentions = mentionLine(ctx, notice, task.assigneeId);
+  const html = [escapeHtml(notice.text), mentions].filter(Boolean).join('\n');
+  const other = {
+    parse_mode: 'HTML',
+    link_preview_options: { is_disabled: true },
+    reply_markup: new InlineKeyboard().url(
+      OPEN_TASK_BUTTON,
+      taskAppLink(ctx.config.BOT_USERNAME, task.id),
+    ),
+    ...(topic !== null && topic !== 1 && { message_thread_id: topic }),
+    ...(replyTo && {
+      reply_parameters: { message_id: replyTo, allow_sending_without_reply: true },
+    }),
+    ...(isQuiet(ctx) && { disable_notification: true }),
+  };
+  enqueue(() => telegram.sendMessage(groupId, html, other));
+  return true;
+}
+
+/**
+ * Задачу закрыли — короткий ответ на сообщение в группе, из которого её создали. Если оно в
+ * топике дайджеста и сообщение о закрытии уже ушло (ответом на него), второй ответ не нужен.
+ */
+async function replyClosedInGroup(ctx: AppContext, task: Task, posted: boolean): Promise<void> {
+  const groupId = Number(ctx.config.GROUP_CHAT_ID);
+  if (!ctx.telegram || !groupId) return;
+  const src = sourceOf(ctx, task.id);
   if (!src?.messageId || src.chatId !== groupId) return;
+  if (posted && sameTopic(src.threadId, notifyTopic(ctx))) return;
   await ctx.telegram.sendMessage(groupId, taskClosedGroupText(task), {
     reply_parameters: { message_id: src.messageId, allow_sending_without_reply: true },
     ...(src.threadId !== null && src.threadId !== 1 && { message_thread_id: src.threadId }),
@@ -313,61 +386,4 @@ export function claimSent(ctx: AppContext, key: string): boolean {
 
 export function releaseSent(ctx: AppContext, key: string): void {
   ctx.db.delete(sentLog).where(eq(sentLog.key, key)).run();
-}
-
-/**
- * «Срок завтра» — исполнителям, один раз на задачу и дату. Сетевая ошибка освобождает ключ,
- * чтобы следующий запуск попробовал снова.
- */
-export async function sendDueReminders(ctx: AppContext): Promise<{ sent: number; failed: number }> {
-  const tomorrow = addDays(todayMsk(ctx.now()), 1);
-  const rows = ctx.db
-    .select()
-    .from(tasks)
-    .where(
-      and(
-        eq(tasks.dueDate, tomorrow),
-        ne(tasks.status, 'done'),
-        isNull(tasks.deletedAt),
-        isNotNull(tasks.assigneeId),
-      ),
-    )
-    .orderBy(tasks.id)
-    .all();
-  const people = new Map(
-    rows.length === 0
-      ? []
-      : ctx.db
-          .select()
-          .from(members)
-          .where(
-            inArray(
-              members.id,
-              rows.map((r) => r.assigneeId ?? 0),
-            ),
-          )
-          .all()
-          .map((m) => [m.id, m]),
-  );
-  let sent = 0;
-  let failed = 0;
-  for (const row of rows) {
-    const m = people.get(row.assigneeId ?? 0);
-    if (!m?.isActive || !m.notifyDue) continue;
-    const key = `due:${row.id}:${tomorrow}`;
-    if (!claimSent(ctx, key)) continue;
-    const result = await notifyMember(
-      ctx,
-      m,
-      'notifyDue',
-      dueTomorrowText(cardInfo(ctx, row)),
-      row.id,
-    );
-    if (result === 'sent') sent++;
-    if (result === 'failed') {
-      failed++;
-      releaseSent(ctx, key);
-    }
-  }
-  return { sent, failed };
 }

@@ -1,11 +1,12 @@
-// Дайджест, вечерний список, оповещения о просрочке и недельная сводка: выборка из базы
-// и отправка в топики группы.
+// Дайджест, вечерний список, оповещения о просрочке, «срок завтра» и недельная сводка: выборка
+// из базы и отправка в топики группы.
 import { and, eq, gte, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm';
 import { InlineKeyboard } from 'grammy';
 import { addDays, mskMidnightUtc, mskMoment, mskTime, todayMsk } from '../../shared/dates.js';
 import { boardLink } from '../bot/links.js';
 import {
   digestParts,
+  dueTomorrowParts,
   eveningParts,
   overdueAlertParts,
   type ReportTask,
@@ -203,4 +204,59 @@ export async function sendOverdueAlerts(ctx: AppContext, windowMs: number): Prom
     throw e;
   }
   return claimed.size;
+}
+
+/**
+ * «Срок завтра» — одним сообщением в топик дайджеста, с упоминанием исполнителей (решение
+ * владельца 10.12: всё о задачах — в группу). Каждая задача и дата — один раз (ключ
+ * `due:<id>:<дата>`). Сетевая ошибка до первой части освобождает ключи, чтобы следующий запуск
+ * попробовал снова.
+ */
+export async function sendDueReminders(ctx: AppContext): Promise<{ sent: number; failed: number }> {
+  const now = ctx.now();
+  const tomorrow = addDays(todayMsk(now), 1);
+  const list = openReportTasks(ctx).filter(
+    (t) => t.dueDate === tomorrow && t.assigneeId !== null && t.assigneeId !== undefined,
+  );
+  if (list.length === 0) return { sent: 0, failed: 0 };
+  const flags = new Map(
+    ctx.db
+      .select({ id: members.id, notifyDue: members.notifyDue, isActive: members.isActive })
+      .from(members)
+      .where(
+        inArray(
+          members.id,
+          list.map((t) => t.assigneeId ?? 0),
+        ),
+      )
+      .all()
+      .map((m) => [m.id, m.isActive && m.notifyDue]),
+  );
+  const claimed = new Map<number, string>();
+  for (const t of list) {
+    const key = `due:${t.id}:${tomorrow}`;
+    if (claimSent(ctx, key)) claimed.set(t.id, key);
+  }
+  if (claimed.size === 0) return { sent: 0, failed: 0 };
+
+  const tasks = list
+    .filter((t) => claimed.has(t.id))
+    .map((t) => ({ ...t, ping: flags.get(t.assigneeId ?? 0) ?? false }))
+    .sort((a, b) => (a.dueTime ?? '99:99').localeCompare(b.dueTime ?? '99:99') || a.id - b.id);
+  try {
+    await sendToTopic(
+      ctx,
+      getSettings(ctx).digest_topic_id,
+      dueTomorrowParts(tasks, tomorrow, ctx.config.BOT_USERNAME),
+      false,
+      isQuiet(ctx),
+    );
+  } catch (e) {
+    if (e instanceof PartialSendError && e.sentParts > 0) {
+      return { sent: tasks.length, failed: 0 };
+    }
+    for (const key of claimed.values()) releaseSent(ctx, key);
+    return { sent: 0, failed: tasks.length };
+  }
+  return { sent: tasks.length, failed: 0 };
 }

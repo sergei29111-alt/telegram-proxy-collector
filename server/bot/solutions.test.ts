@@ -90,8 +90,30 @@ describe('#решение и #выполнено', () => {
     expect(group?.payload.text).toBe(
       '📌 Выполнено — задача #1: Обложка для SKU\nЗадача отправлена на проверку постановщику',
     );
-    // Постановщик (Алиса) получила «ждёт проверки».
-    expect(t.sent().some((c) => c.payload.chat_id === ALICE)).toBe(true);
+    // В «Задачнике» — «ждёт проверки» с упоминанием постановщика (Алисы); в личку — ничего.
+    const notice = t.sent().find((c) => c.payload.message_thread_id === 646);
+    expect(String(notice?.payload.text)).toMatch(/^Задача #1 ждёт проверки/);
+    expect(String(notice?.payload.text)).toContain(`tg://user?id=${ALICE}`);
+    expect(t.sent().every((c) => c.payload.chat_id === GROUP)).toBe(true);
+  });
+
+  it('#выполнено в «Задачнике» — ответом станет само сообщение о событии, без второго ответа', async () => {
+    const t = await setup();
+    await t.bot.handleUpdate(
+      t.groupMessage('#выполнено #1 макеты в папке', { from: BOB, topic: 646 }),
+    );
+    await flushNotifications();
+    expect(task(t).status).toBe('review');
+    const sent = t.sent();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.payload).toMatchObject({
+      chat_id: GROUP,
+      message_thread_id: 646,
+      reply_parameters: { message_id: 11, allow_sending_without_reply: true },
+    });
+    expect(String(sent[0]?.payload.text)).toMatch(
+      /^Задача #1 ждёт проверки[\s\S]+📌 Выполнено: макеты в папке\nОт: Борис\n/,
+    );
   });
 
   it('#выполнено от постановщика — задача закрыта; номер задачи можно указать явно', async () => {

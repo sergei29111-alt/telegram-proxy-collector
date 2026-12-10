@@ -97,14 +97,6 @@ export function useClosingConfirmation(dirty: boolean): void {
   }, [dirty]);
 }
 
-/** Системный запрос «Разрешить боту писать вам». */
-export function requestWriteAccess(): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (!tg || !atLeast('6.9')) return resolve(false);
-    tg.requestWriteAccess((ok) => resolve(ok));
-  });
-}
-
 /** Вопрос «да/нет» системным окном Telegram (в браузере — обычный confirm). */
 export function askConfirm(text: string): Promise<boolean> {
   return new Promise((resolve) => {

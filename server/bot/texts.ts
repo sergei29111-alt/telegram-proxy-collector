@@ -39,15 +39,6 @@ export function loginResultText(
   }
 }
 
-/** Приветствие после включения уведомлений в Mini App (проверка, что бот может писать в личку). */
-export function dmWelcomeText(): string {
-  return [
-    'Уведомления включены.',
-    '',
-    'Сюда придут задачи, которые вам назначили, возвраты с проверки и напоминания о сроках. Что присылать, можно выбрать в настройках доски.',
-  ].join('\n');
-}
-
 export function boardButtonText(): string {
   return 'Доска задач команды';
 }
@@ -137,7 +128,7 @@ export function accessDecidedText(
 }
 
 export function accessGrantedText(): string {
-  return 'Доступ к доске открыт. Уведомления о ваших задачах будут приходить сюда.';
+  return 'Доступ к доске открыт. Сообщения о задачах бот пишет в группу команды и упоминает вас там.';
 }
 
 // ── Кнопки под задачей ──
@@ -155,7 +146,7 @@ export function idText(chatId: number, topic: number | null): string {
 }
 
 export function memberStartText(): string {
-  return 'Уведомления будут приходить сюда. Что присылать, можно выбрать командой /settings или в настройках доски.';
+  return 'Сообщения о задачах бот пишет в группу команды. Когда вас там упоминать, можно выбрать командой /settings или в настройках доски.';
 }
 
 export function strangerStartText(
@@ -173,20 +164,22 @@ export function strangerStartText(
 }
 
 export function settingsText(): string {
-  return 'Какие уведомления присылать в личку. Нажмите, чтобы включить или выключить.';
+  return 'Когда упоминать вас в сообщениях о задачах в группе. Нажмите, чтобы включить или выключить.';
 }
 
 export const NO_ACCESS_TEXT =
   'Доступа к доске нет. Нажмите /start, чтобы отправить запрос владельцу.';
 
-// ── Личные уведомления ──
+// ── Сообщения о задачах в группе (решение владельца 10.12: всё в топик дайджеста) ──
+// Тексты здесь — обычный текст; HTML и упоминания добавляет notify.ts.
 
 const QUOTE_MAX = 1500;
 const clip = (s: string) => (s.length > QUOTE_MAX ? `${s.slice(0, QUOTE_MAX)}…` : s);
 
-export function assignedText(t: TaskCardInfo, by: string): string {
+/** Новая задача с доски или по расписанию. Исполнителя notify.ts добавит строкой с упоминанием. */
+export function taskAnnouncedText(t: TaskCardInfo, by: string, scheduled: boolean): string {
   return [
-    `Вам назначена задача #${t.id}: ${t.title}`,
+    `${scheduled ? '🔁 Задача по расписанию' : '🆕 Новая задача'} #${t.id}: ${t.title}`,
     taskMetaLine({ ...t, assignee: null }),
     `От: ${by}`,
   ]
@@ -222,12 +215,6 @@ export function returnedText(t: TaskCardInfo, by: string, reason: string | null)
   ]
     .filter(Boolean)
     .join('\n');
-}
-
-export function dueTomorrowText(t: TaskCardInfo): string {
-  return [`Завтра срок задачи #${t.id}: ${t.title}`, taskMetaLine({ ...t, assignee: null })].join(
-    '\n',
-  );
 }
 
 // ── Остальные события задачи (решение владельца 10.12) ──

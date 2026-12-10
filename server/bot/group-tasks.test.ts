@@ -67,14 +67,13 @@ describe('задача из сообщения', () => {
     expect(dirName(t, task?.directionId ?? 0)).toBe('Инфографика');
 
     await flushNotifications();
-    // В группу — ответ, Борису — одно личное сообщение о назначении.
-    expect(
-      t
-        .sent()
-        .map((c) => c.payload.chat_id)
-        .sort(),
-    ).toEqual([GROUP, BOB]);
-    const reply = t.sent().find((c) => c.payload.chat_id === GROUP);
+    // Ответ в том же топике и объявление в «Задачнике» с упоминанием Бориса; в личку — ничего.
+    expect(t.sent().map((c) => [c.payload.chat_id, c.payload.message_thread_id])).toEqual([
+      [GROUP, 12],
+      [GROUP, 646],
+    ]);
+    expect(t.sent()[1]?.payload.text).toMatch(/^🆕 Новая задача #1[\s\S]+\nИсполнитель: /);
+    const reply = t.sent()[0];
     expect(reply?.payload).toMatchObject({
       chat_id: GROUP,
       message_thread_id: 12,
@@ -253,8 +252,10 @@ describe('задача из сообщения', () => {
     const t = setup();
     await t.bot.handleUpdate(t.groupMessage('/task@team_board_bot отчёт', { from: OWNER }));
     await t.bot.handleUpdate(t.groupMessage('/task@other_bot отчёт', { from: OWNER }));
+    await flushNotifications();
     expect(allTasks(t)).toHaveLength(1);
-    expect(t.calls).toHaveLength(1);
+    // Ответ на /task и объявление в «Задачнике».
+    expect(t.calls).toHaveLength(2);
   });
 
   it('приватность: сообщения без триггера не попадают ни в базу, ни в лог, ни в Telegram', async () => {

@@ -5,7 +5,6 @@ import type { Me } from '../../../shared/types';
 import { api } from '../api/client';
 import { keys } from '../api/hooks';
 import { isMiniApp, useTelegramBack } from '../tg';
-import { NotifyBanner } from './NotifyBanner';
 
 export function Layout({
   me,
@@ -52,7 +51,6 @@ export function Layout({
           )}
         </nav>
       </header>
-      {!me.canDm && <NotifyBanner me={me} />}
       {children}
     </>
   );

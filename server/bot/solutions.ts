@@ -8,6 +8,7 @@ import type { SolutionKind } from '../../shared/types.js';
 import type { AppContext } from '../context.js';
 import { tasks } from '../db/schema.js';
 import { ApiError } from '../errors.js';
+import { notifyTopic, sameTopic } from '../services/notify.js';
 import { findMember } from '../services/task-info.js';
 import { attachSolution, getTaskDetails } from '../services/tasks.js';
 import {
@@ -107,6 +108,8 @@ export function registerSolutions(bot: Bot, ctx: AppContext, opts: GroupTaskOpti
       await serviceReply(c, msg, e.message, ttl);
       return;
     }
+    // В топике, куда бот пишет о задачах, ответом станет само сообщение о событии — с упоминаниями.
+    if (sameTopic(topicOf(msg), notifyTopic(ctx))) return;
     await c.reply(solutionAttachedText(result.task, trigger.kind, result.moved), {
       reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
       reply_markup: new InlineKeyboard().url(

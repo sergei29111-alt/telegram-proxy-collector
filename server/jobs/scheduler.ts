@@ -12,11 +12,12 @@ import type { Settings } from '../../shared/types.js';
 import { cleanupExpired } from '../auth/sessions.js';
 import type { AppContext } from '../context.js';
 import { dailyBackup } from '../services/backup.js';
-import { claimSent, releaseSent, sendDueReminders } from '../services/notify.js';
+import { claimSent, releaseSent } from '../services/notify.js';
 import { runRecurring } from '../services/recurring.js';
 import {
   PartialSendError,
   sendDigest,
+  sendDueReminders,
   sendEvening,
   sendOverdueAlerts,
   sendWeekly,

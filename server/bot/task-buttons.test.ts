@@ -155,7 +155,7 @@ describe('запросы доступа из лички владельца', () 
     );
     expect(t.sent()[0]?.payload).toMatchObject({
       chat_id: STRANGER,
-      text: 'Доступ к доске открыт. Уведомления о ваших задачах будут приходить сюда.',
+      text: 'Доступ к доске открыт. Сообщения о задачах бот пишет в группу команды и упоминает вас там.',
       reply_markup: {
         inline_keyboard: [
           [{ text: 'Открыть доску', web_app: { url: 'https://board.example.ru/' } }],
