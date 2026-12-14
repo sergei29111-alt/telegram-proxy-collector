@@ -52,12 +52,8 @@ export function resolveSession(ctx: AppContext, token: string): MemberRow | null
     if (row.s.kind === 'web') {
       set.expiresAt = new Date(now.getTime() + WEB_SESSION_DAYS * DAY).toISOString();
     }
+    // members.last_seen_at здесь не трогаем: его ведёт присутствие по действиям на доске.
     ctx.db.update(sessions).set(set).where(eq(sessions.tokenHash, row.s.tokenHash)).run();
-    ctx.db
-      .update(members)
-      .set({ lastSeenAt: now.toISOString() })
-      .where(eq(members.id, row.m.id))
-      .run();
   }
   return row.m;
 }

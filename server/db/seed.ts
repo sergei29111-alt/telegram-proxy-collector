@@ -28,6 +28,7 @@ export function defaultSettings(groupChatId: number | null): Settings {
     evening_time: '18:00',
     quiet_hours: { from: '21:00', to: '09:00' },
     done_visible_days: 7,
+    presence_visible_to_all: false,
   };
 }
 

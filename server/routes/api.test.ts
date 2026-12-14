@@ -258,6 +258,46 @@ describe('API', () => {
     expect(t.body.error.message).toBe('Направление в архиве');
   });
 
+  it('кто сейчас на доске: отметка, видимость, ошибки', async () => {
+    const ping = await call(ALICE, 'POST', '/api/presence', { idleSec: 0 });
+    expect(ping).toEqual({ status: 200, body: { visible: false, members: [] } });
+
+    const seen = await call(OWNER, 'POST', '/api/presence', { idleSec: 3 });
+    expect(seen.status).toBe(200);
+    expect(seen.body.visible).toBe(true);
+    // В тестах вход по токену в заголовке — как в Mini App.
+    expect(seen.body.members).toContainEqual(
+      expect.objectContaining({ memberId: ALICE, online: true, via: 'miniapp' }),
+    );
+    expect(seen.body.members).toContainEqual(
+      expect.objectContaining({ memberId: BOB, online: false, lastSeenAt: null }),
+    );
+
+    await call(OWNER, 'PATCH', '/api/settings', { presence_visible_to_all: true });
+    expect((await call(VIEWER, 'POST', '/api/presence', { idleSec: 0 })).body.visible).toBe(true);
+
+    const bad = await call(ALICE, 'POST', '/api/presence', { idleSec: -1 });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.code).toBe('VALIDATION');
+  });
+
+  it('кто сейчас на доске: браузер с cookie отмечается как браузер', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/presence',
+      headers: {
+        cookie: `sid=${tokens[OWNER]}`,
+        origin: 'http://localhost:80',
+        'content-type': 'application/json',
+      },
+      payload: JSON.stringify({ idleSec: 0 }),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().members).toContainEqual(
+      expect.objectContaining({ memberId: OWNER, online: true, via: 'web' }),
+    );
+  });
+
   it('настройки и мои уведомления', async () => {
     expect((await call(ALICE, 'GET', '/api/settings')).status).toBe(403);
     const s = await call(OWNER, 'PATCH', '/api/settings', { digest_time: '10:00' });

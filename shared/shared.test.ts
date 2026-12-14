@@ -130,6 +130,9 @@ describe('permissions', () => {
       ['admin', 'member', false],
       ['admin', 'viewer', false],
       ['board.view', 'viewer', true],
+      ['presence.view', 'owner', true],
+      ['presence.view', 'member', false],
+      ['presence.view', 'viewer', false],
     ];
     for (const [action, role, ok] of rows) {
       expect(can(A(role), action as never, own), `${action} ${role}`).toBe(ok);

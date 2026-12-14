@@ -197,6 +197,24 @@ export interface BoardResponse {
   members: Member[];
 }
 
+/** Где открыта доска: в браузере или в Telegram (добавлено 14.12). */
+export type PresenceVia = 'web' | 'miniapp';
+
+export interface PresenceEntry {
+  memberId: number;
+  /** Доска открыта, и человек что-то делал на ней в последние минуты. */
+  online: boolean;
+  via: PresenceVia | null;
+  /** Последнее действие на доске; null — ещё не заходил(а). */
+  lastSeenAt: string | null;
+}
+
+export interface PresenceResponse {
+  /** false — присутствие видит только владелец, а для всей команды оно выключено. */
+  visible: boolean;
+  members: PresenceEntry[];
+}
+
 export interface TaskDetails {
   task: Task;
   events: TaskEvent[];
@@ -243,6 +261,8 @@ export interface Settings {
   evening_time: string;
   quiet_hours: { from: string; to: string };
   done_visible_days: number;
+  /** Кто сейчас на доске: false — видит только владелец, true — вся команда (добавлено 14.12). */
+  presence_visible_to_all: boolean;
 }
 
 export type ErrorCode =

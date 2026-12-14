@@ -10,6 +10,7 @@ export type Action =
   | 'task.delete'
   | 'recurring.create'
   | 'recurring.edit'
+  | 'presence.view'
   | 'admin';
 
 export type StatusMove =
@@ -44,6 +45,9 @@ export function can(actor: Actor | null | undefined, action: Action, task?: Task
       return canWrite(actor);
     case 'recurring.edit':
       return isOwner(actor) || (canWrite(actor) && task?.creatorId === actor.id);
+    // Кто сейчас на доске: владелец всегда; всей команде — если владелец включил в настройках.
+    case 'presence.view':
+      return isOwner(actor);
     case 'admin':
       return isOwner(actor);
   }
