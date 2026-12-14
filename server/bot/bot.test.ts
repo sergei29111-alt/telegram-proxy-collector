@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { FastifyBaseLogger } from 'fastify';
-import type { Bot } from 'grammy';
+import { type Bot, HttpError } from 'grammy';
 import type { Update } from 'grammy/types';
 import { describe, expect, it } from 'vitest';
 import { createBot } from './bot.js';
@@ -71,14 +71,36 @@ describe('бот', () => {
       },
       log,
     );
-    // auto-retry повторяет сетевые ошибки, поэтому запрос останавливаем сами.
-    const abort = new AbortController();
-    const request = bot.api.getMe(abort.signal as never).catch(() => {});
+    const request = bot.api.getMe().catch(() => {});
     const target = await connected;
-    abort.abort();
     await request;
     proxy.close();
 
     expect(target).toBe('api.telegram.org:443');
   });
+
+  it('при сетевой ошибке отправка падает, а не повторяется бесконечно', async () => {
+    let connects = 0;
+    const proxy = createServer();
+    proxy.on('connect', (_req, socket) => {
+      connects += 1;
+      socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+    });
+    await new Promise<void>((r) => proxy.listen(0, '127.0.0.1', r));
+    const { port } = proxy.address() as AddressInfo;
+
+    const bot = createBot(
+      {
+        BOT_TOKEN: '1:x',
+        TELEGRAM_API_ROOT: 'https://api.telegram.org',
+        TELEGRAM_PROXY: `http://127.0.0.1:${port}`,
+      },
+      log,
+    );
+    const error = await bot.api.sendMessage(42, 'тест').catch((e: unknown) => e);
+    proxy.close();
+
+    expect(error).toBeInstanceOf(HttpError);
+    expect(connects).toBe(1);
+  }, 10_000);
 });
