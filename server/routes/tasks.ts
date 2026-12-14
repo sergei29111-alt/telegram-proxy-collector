@@ -4,6 +4,8 @@ import {
   BlockInput,
   CommentInput,
   CreateTaskInput,
+  DueDecisionInput,
+  DueRequestInput,
   SolutionInput,
   StatusInput,
   UpdateTaskInput,
@@ -14,12 +16,15 @@ import { parse } from '../errors.js';
 import {
   addComment,
   blockTask,
+  cancelDueRequest,
   changeStatus,
   clearSolution,
   createTask,
+  decideDue,
   deleteTask,
   getTaskDetails,
   pinComment,
+  requestDue,
   unblockTask,
   updateTask,
 } from '../services/tasks.js';
@@ -65,6 +70,19 @@ export async function taskRoutes(app: FastifyInstance, { ctx }: { ctx: AppContex
 
   app.delete('/api/tasks/:id/solution', async (req) =>
     clearSolution(ctx, me(req), taskId(req.params)),
+  );
+
+  // Перенос срока (добавлено 14.12): просьба, решение постановщика или владельца, отзыв.
+  app.post('/api/tasks/:id/due-request', async (req) =>
+    requestDue(ctx, me(req), taskId(req.params), parse(DueRequestInput, req.body)),
+  );
+
+  app.post('/api/tasks/:id/due-request/decision', async (req) =>
+    decideDue(ctx, me(req), taskId(req.params), parse(DueDecisionInput, req.body)),
+  );
+
+  app.delete('/api/tasks/:id/due-request', async (req) =>
+    cancelDueRequest(ctx, me(req), taskId(req.params)),
   );
 
   app.delete('/api/tasks/:id', async (req) => {

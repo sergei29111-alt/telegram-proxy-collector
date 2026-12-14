@@ -1,11 +1,19 @@
 // Единственное место, где меняются задачи. Изменение, запись в журнал и рост версии доски —
 // в одной транзакции (правило из CLAUDE.md).
 import { and, asc, eq, isNull } from 'drizzle-orm';
+import { formatDueDate, secondsBetween, todayMsk } from '../../shared/dates.js';
 import { can, canMove, moveDeniedMessage, returnNeedsNote } from '../../shared/permissions.js';
-import type { CreateTaskInput, StatusInput, UpdateTaskInput } from '../../shared/schemas.js';
+import type {
+  CreateTaskInput,
+  DueDecisionInput,
+  DueRequestInput,
+  StatusInput,
+  UpdateTaskInput,
+} from '../../shared/schemas.js';
 import {
   type Actor,
   canPinNote,
+  DUE_NOTE_PREFIX,
   PIN_NOTE_PREFIX,
   SOLUTION_LABEL,
   type SolutionKind,
@@ -18,7 +26,15 @@ import type { Db } from '../db/client.js';
 import { directions, members, type TaskRow, taskEvents, tasks } from '../db/schema.js';
 import { ApiError, forbidden, notFound } from '../errors.js';
 import { toEvent, toTask } from './mappers.js';
-import { type ChangeEvent, type ChangeExtra, type GroupOrigin, taskChanged } from './notify.js';
+import {
+  type ChangeEvent,
+  type ChangeExtra,
+  closeDueRequestMessage,
+  type DueRequestMessage,
+  type GroupOrigin,
+  taskChanged,
+} from './notify.js';
+import { findMember } from './task-info.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -177,8 +193,15 @@ export function updateTask(
     const dueTime =
       dueDate === null ? null : input.dueTime !== undefined ? input.dueTime : old.dueTime;
     if (dueDate !== old.dueDate || dueTime !== old.dueTime) {
+      if (!can(actor, 'task.due', old)) {
+        throw forbidden(
+          'Срок меняет постановщик или владелец. Попросите перенос в карточке задачи',
+        );
+      }
       set.dueDate = dueDate;
       set.dueTime = dueTime;
+      // Срок поменяли напрямую — просьба о переносе больше не нужна.
+      Object.assign(set, NO_DUE_REQUEST);
       events.push({
         type: 'due',
         from: dueValue(old.dueDate, old.dueTime),
@@ -193,7 +216,24 @@ export function updateTask(
     writeEvents(tx, id, actor.id, at, events);
     return changed(save(tx, old, set, at), old, events);
   });
-  return finish(ctx, actor, result);
+  return finish(ctx, actor, result, dueRequestGone(result));
+}
+
+/** Поля задачи без просьбы о переносе. */
+const NO_DUE_REQUEST = {
+  dueReqDate: null,
+  dueReqTime: null,
+  dueReqReason: null,
+  dueReqBy: null,
+  dueReqAt: null,
+  dueReqMessageId: null,
+} satisfies Partial<TaskRow>;
+
+/** Просьбу о переносе сняли попутно (срок поменяли напрямую, задачу закрыли): убрать кнопки. */
+function dueRequestGone(result: Result): FinishOptions {
+  const { old, row } = result;
+  if (!result.changed || !old.dueReqAt || row.dueReqAt) return {};
+  return { requestMessage: requestMessageOf(old, 'Просьба больше не нужна: срок изменился') };
 }
 
 interface Result {
@@ -215,6 +255,8 @@ interface FinishOptions extends StatusOptions {
   /** Причина возврата. */
   note?: string | null;
   extra?: ChangeExtra;
+  /** Сообщение о просьбе перенести срок, которое нужно закрыть: убрать кнопки, дописать итог. */
+  requestMessage?: DueRequestMessage | null;
 }
 
 /** После изменения: версия доски и сообщение о задаче в группе. */
@@ -232,6 +274,7 @@ function finish(ctx: AppContext, actor: Actor, result: Result, opts: FinishOptio
     solution: opts.solution,
     origin: opts.origin,
   });
+  if (opts.requestMessage) closeDueRequestMessage(ctx, opts.requestMessage);
   return task;
 }
 
@@ -274,6 +317,15 @@ export function changeStatus(
 
     const set: Partial<TaskRow> = { status: input.status };
     set.doneAt = input.status === 'done' ? at : null;
+    // Время в работе: отрезок начинается входом в «В работе» и заканчивается выходом из неё.
+    if (input.status === 'in_progress') set.workStartedAt = at;
+    if (old.status === 'in_progress') {
+      set.workSeconds =
+        old.workSeconds + (old.workStartedAt ? secondsBetween(old.workStartedAt, at) : 0);
+      set.workStartedAt = null;
+    }
+    // Закрытой задаче перенос не нужен.
+    if (input.status === 'done') Object.assign(set, NO_DUE_REQUEST);
     const events: EventInput[] = [{ type: 'status', from: old.status, to: input.status, note }];
 
     // «Взять в работу» неназначенной задачи назначает её на себя.
@@ -284,7 +336,12 @@ export function changeStatus(
     writeEvents(tx, id, actor.id, at, events);
     return changed(save(tx, old, set, at), old, events);
   });
-  return finish(ctx, actor, result, { note: input.note?.trim() || null, ...opts });
+  const gone = result.changed && result.old.dueReqAt && !result.row.dueReqAt;
+  return finish(ctx, actor, result, {
+    note: input.note?.trim() || null,
+    ...opts,
+    ...(gone && { requestMessage: requestMessageOf(result.old, 'Задачу закрыли') }),
+  });
 }
 
 export function blockTask(
@@ -458,6 +515,169 @@ export function deleteTask(ctx: AppContext, actor: Actor, id: number): void {
     return changed(save(tx, old, { deletedAt: at }, at), old);
   });
   finish(ctx, actor, result, { extra: { kind: 'deleted' } });
+}
+
+// ── Просьба перенести срок (добавлено 14.12) ──
+
+/** «2026-12-05 15:00» → «05.12 15:00». */
+const dueLabel = (v: string | null) =>
+  v === null ? 'без срока' : formatDueDate(v.slice(0, 10), v.slice(11) || null);
+
+/** Сообщение о просьбе в группе, которое нужно закрыть итогом. null — сообщения нет. */
+function requestMessageOf(row: TaskRow, result: string): DueRequestMessage | null {
+  if (!row.dueReqMessageId || !row.dueReqDate || row.dueReqBy === null) return null;
+  return {
+    taskId: row.id,
+    messageId: row.dueReqMessageId,
+    title: row.title,
+    from: dueLabel(dueValue(row.dueDate, row.dueTime)),
+    to: dueLabel(dueValue(row.dueReqDate, row.dueReqTime)),
+    reason: row.dueReqReason ?? '',
+    requesterId: row.dueReqBy,
+    result,
+  };
+}
+
+/** Попросить перенести срок. Решают постановщик или владелец. */
+export function requestDue(
+  ctx: AppContext,
+  actor: Actor,
+  id: number,
+  input: DueRequestInput,
+  source?: Source,
+): Task {
+  requireWrite(actor, 'Наблюдатель не может просить перенос');
+  const at = ctx.now().toISOString();
+  const time = input.dueTime ?? null;
+  const result = ctx.db.transaction((tx) => {
+    const old = loadTask(tx, id);
+    if (old.status === 'done') throw new ApiError('VALIDATION', 'Задача уже закрыта');
+    if (!old.dueDate) {
+      throw new ApiError('VALIDATION', 'У задачи нет срока — его можно просто поставить');
+    }
+    if (can(actor, 'task.due', old)) {
+      throw new ApiError('VALIDATION', 'Вы можете поменять срок сами');
+    }
+    if (old.dueReqAt) {
+      throw new ApiError(
+        'CONFLICT',
+        'Просьба о переносе уже отправлена. Дождитесь решения или отзовите её',
+      );
+    }
+    if (input.dueDate === old.dueDate && time === old.dueTime) {
+      throw new ApiError('VALIDATION', 'Это и есть текущий срок');
+    }
+    if (input.dueDate < todayMsk(ctx.now())) {
+      throw new ApiError('VALIDATION', 'Новый срок уже прошёл');
+    }
+    const from = dueLabel(dueValue(old.dueDate, old.dueTime));
+    const to = dueLabel(dueValue(input.dueDate, time));
+    writeEvents(tx, id, actor.id, at, [
+      {
+        type: 'comment',
+        note: `${DUE_NOTE_PREFIX}Просит перенести срок: ${from} → ${to}. Причина: ${input.reason}`,
+      },
+    ]);
+    const set: Partial<TaskRow> = {
+      dueReqDate: input.dueDate,
+      dueReqTime: time,
+      dueReqReason: input.reason,
+      dueReqBy: actor.id,
+      dueReqAt: at,
+      dueReqMessageId: null,
+    };
+    return changed(save(tx, old, set, at), old);
+  });
+  return finish(ctx, actor, result, { extra: { kind: 'due_request' }, origin: originOf(source) });
+}
+
+export interface DueDecision {
+  approve: boolean;
+  note?: string | null;
+  /** Момент просьбы, которую решают (кнопка в группе): другая просьба — «уже неактуальна». */
+  requestAt?: string;
+}
+
+/** Одобрить или отклонить перенос: постановщик или владелец. */
+export function decideDue(
+  ctx: AppContext,
+  actor: Actor,
+  id: number,
+  input: DueDecision | DueDecisionInput,
+): Task {
+  requireWrite(actor);
+  const at = ctx.now().toISOString();
+  const note = input.note?.trim() || null;
+  const result = ctx.db.transaction((tx) => {
+    const old = loadTask(tx, id);
+    if (!old.dueReqAt || !old.dueReqDate || old.dueReqBy === null) {
+      throw new ApiError('CONFLICT', 'Просьбы о переносе уже нет');
+    }
+    if ('requestAt' in input && input.requestAt && input.requestAt !== old.dueReqAt) {
+      throw new ApiError('CONFLICT', 'Эта просьба уже неактуальна');
+    }
+    if (!can(actor, 'task.due_decide', old)) {
+      throw forbidden('Решить перенос может постановщик или владелец');
+    }
+    const set: Partial<TaskRow> = { ...NO_DUE_REQUEST };
+    const events: EventInput[] = [];
+    if (input.approve) {
+      set.dueDate = old.dueReqDate;
+      set.dueTime = old.dueReqTime;
+      events.push({
+        type: 'due',
+        from: dueValue(old.dueDate, old.dueTime),
+        to: dueValue(old.dueReqDate, old.dueReqTime),
+        note: `Перенос по просьбе: ${old.dueReqReason ?? ''}`.trim(),
+      });
+    } else {
+      const to = dueLabel(dueValue(old.dueReqDate, old.dueReqTime));
+      events.push({
+        type: 'comment',
+        note: `${DUE_NOTE_PREFIX}Перенос на ${to} отклонён${note ? `: ${note}` : ''}`,
+      });
+    }
+    writeEvents(tx, id, actor.id, at, events);
+    return changed(save(tx, old, set, at), old, events);
+  });
+  const old = result.old;
+  const by = findMember(ctx, actor.id)?.displayName ?? 'кто-то';
+  return finish(ctx, actor, result, {
+    extra: {
+      kind: 'due_decided',
+      approved: input.approve,
+      requesterId: old.dueReqBy ?? actor.id,
+      from: dueLabel(dueValue(old.dueDate, old.dueTime)),
+      to: dueLabel(dueValue(old.dueReqDate, old.dueReqTime)),
+      note,
+      replyTo: old.dueReqMessageId,
+    },
+    requestMessage: requestMessageOf(
+      old,
+      input.approve ? `✅ Одобрил(а): ${by}` : `❌ Отклонил(а): ${by}`,
+    ),
+  });
+}
+
+/** Отозвать свою просьбу о переносе. */
+export function cancelDueRequest(ctx: AppContext, actor: Actor, id: number): Task {
+  requireWrite(actor);
+  const at = ctx.now().toISOString();
+  const result = ctx.db.transaction((tx) => {
+    const old = loadTask(tx, id);
+    if (!old.dueReqAt) return unchanged(old);
+    if (old.dueReqBy !== actor.id) {
+      throw forbidden('Отозвать просьбу может тот, кто её отправил');
+    }
+    writeEvents(tx, id, actor.id, at, [
+      { type: 'comment', note: `${DUE_NOTE_PREFIX}Просьба о переносе отозвана` },
+    ]);
+    return changed(save(tx, old, { ...NO_DUE_REQUEST }, at), old);
+  });
+  return finish(ctx, actor, result, {
+    extra: { kind: 'due_canceled' },
+    requestMessage: requestMessageOf(result.old, 'Просьбу отозвали'),
+  });
 }
 
 export function getTaskDetails(ctx: AppContext, id: number): TaskDetails {

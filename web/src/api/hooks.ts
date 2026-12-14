@@ -157,6 +157,12 @@ export const taskApi = {
   pin: (id: number, v: { commentId: number; kind: SolutionKind }) =>
     api<Task>(`/api/tasks/${id}/solution`, 'POST', v),
   unpin: (id: number) => api<Task>(`/api/tasks/${id}/solution`, 'DELETE'),
+  // Перенос срока (добавлено 14.12).
+  requestDue: (id: number, v: { dueDate: string; dueTime: string | null; reason: string }) =>
+    api<Task>(`/api/tasks/${id}/due-request`, 'POST', v),
+  decideDue: (id: number, v: { approve: boolean; note?: string }) =>
+    api<Task>(`/api/tasks/${id}/due-request/decision`, 'POST', v),
+  cancelDue: (id: number) => api<Task>(`/api/tasks/${id}/due-request`, 'DELETE'),
 };
 
 export function useArchive(q: string, direction: number | null) {

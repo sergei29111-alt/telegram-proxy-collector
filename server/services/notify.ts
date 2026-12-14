@@ -4,7 +4,13 @@
 // can_dm = 1.
 import { and, eq } from 'drizzle-orm';
 import { InlineKeyboard } from 'grammy';
-import { inTimeRange, mskTime } from '../../shared/dates.js';
+import {
+  formatDueDate,
+  formatDuration,
+  inTimeRange,
+  mskTime,
+  workSeconds,
+} from '../../shared/dates.js';
 import type { EventType, NotifySettings, SolutionKind, Task } from '../../shared/types.js';
 import { taskAppLink } from '../bot/links.js';
 import { escapeHtml, memberMention } from '../bot/reports.js';
@@ -12,7 +18,12 @@ import {
   blockedText,
   changeLines,
   commentText,
+  DUE_APPROVE_BUTTON,
+  DUE_REJECT_BUTTON,
   deletedText,
+  dueDecidedText,
+  dueRequestClosedText,
+  dueRequestText,
   OPEN_TASK_BUTTON,
   returnedText,
   reviewText,
@@ -122,7 +133,33 @@ export type ChangeExtra =
   | { kind: 'comment'; text: string }
   | { kind: 'solution'; solution: SolutionKind; text: string }
   | { kind: 'unpin'; solution: SolutionKind }
-  | { kind: 'deleted' };
+  | { kind: 'deleted' }
+  // Перенос срока (добавлено 14.12).
+  | { kind: 'due_request' }
+  | {
+      kind: 'due_decided';
+      approved: boolean;
+      requesterId: number;
+      from: string;
+      to: string;
+      note: string | null;
+      /** Сообщение с просьбой: решение придёт ответом на него. */
+      replyTo: number | null;
+    }
+  | { kind: 'due_canceled' };
+
+/** Сообщение в группе с просьбой о переносе — чтобы закрыть его итогом. */
+export interface DueRequestMessage {
+  taskId: number;
+  messageId: number;
+  title: string;
+  from: string;
+  to: string;
+  reason: string;
+  requesterId: number;
+  /** Итог: «✅ Одобрил(а): Кирилл», «Просьбу отозвали». */
+  result: string;
+}
 
 /** Сообщение группы, из которого пришло изменение. */
 export interface GroupOrigin {
@@ -153,6 +190,14 @@ interface Notice {
   people: People;
   /** Новая задача: строка «Исполнитель: …» вместо простого списка упоминаний. */
   announce?: boolean;
+  /** Упомянуть всех из people, не глядя на переключатели: от них ждут решения. */
+  always?: boolean;
+  /** Ответом на это сообщение в топике. */
+  replyTo?: number | null;
+  /** Кнопки над [Открыть]. */
+  buttons?: InlineKeyboard;
+  /** Сообщение ушло: его id. */
+  onSent?: (messageId: number) => void;
 }
 
 /**
@@ -180,6 +225,48 @@ export function taskChanged(ctx: AppContext, change: TaskChange): void {
   };
   const post = (text: string, announce = false) =>
     postNotice(ctx, change, { text, people, announce });
+
+  if (extra?.kind === 'due_request' && after.dueRequest) {
+    // Решают постановщик или владелец: постановщику, а если он отключён — владельцам.
+    const request = after.dueRequest;
+    const creator = findMember(ctx, after.creatorId);
+    const deciders = creator?.isActive ? [creator] : activeOwners(ctx);
+    for (const m of deciders) if (m.id !== actorId) add(m.id, 'notifyChanges');
+    const ms = Date.parse(request.at);
+    postNotice(ctx, change, {
+      // Просьба срок не меняет: «было» — текущий срок задачи.
+      text: dueRequestText(
+        after,
+        by,
+        dueOf(after.dueDate, after.dueTime),
+        dueOf(request.date, request.time),
+        request.reason,
+      ),
+      people,
+      always: true,
+      buttons: new InlineKeyboard()
+        .text(DUE_APPROVE_BUTTON, `due:ok:${after.id}:${ms}`)
+        .text(DUE_REJECT_BUTTON, `due:no:${after.id}:${ms}`)
+        .row(),
+      onSent: (messageId) =>
+        ctx.db
+          .update(tasks)
+          .set({ dueReqMessageId: messageId })
+          .where(and(eq(tasks.id, after.id), eq(tasks.dueReqAt, request.at)))
+          .run(),
+    });
+    return;
+  }
+  if (extra?.kind === 'due_decided') {
+    add(extra.requesterId === actorId ? null : extra.requesterId, 'notifyChanges');
+    if (after.assigneeId !== actorId) add(after.assigneeId, 'notifyChanges');
+    postNotice(ctx, change, {
+      text: dueDecidedText(after, by, extra.approved, extra.from, extra.to, extra.note),
+      people,
+      replyTo: extra.replyTo,
+    });
+    return;
+  }
 
   if (extra) {
     if (extra.kind === 'comment') {
@@ -222,17 +309,14 @@ export function taskChanged(ctx: AppContext, change: TaskChange): void {
   if (status) {
     const from = before.status;
     const to = after.status;
-    let text = statusChangedText(after, by, from, to, change.note ?? null, change.solution);
+    // Закрыли — сколько задача была в работе.
+    const worked =
+      to === 'done' && after.work ? formatDuration(workSeconds(after.work, ctx.now())) : null;
+    let text = statusChangedText(after, by, from, to, change.note ?? null, change.solution, worked);
     // Ушла на проверку — постановщику; если постановщик отключён — владельцам.
     if (to === 'review') {
       const creator = findMember(ctx, after.creatorId);
-      const reviewers = creator?.isActive
-        ? [creator]
-        : ctx.db
-            .select()
-            .from(members)
-            .where(and(eq(members.role, 'owner'), eq(members.isActive, true)))
-            .all();
+      const reviewers = creator?.isActive ? [creator] : activeOwners(ctx);
       for (const m of reviewers) if (m.id !== actorId) add(m.id, 'notifyReview');
       text = reviewText(info(), by, change.solution);
     }
@@ -267,6 +351,46 @@ export function taskChanged(ctx: AppContext, change: TaskChange): void {
   }
 }
 
+function activeOwners(ctx: AppContext): MemberRow[] {
+  return ctx.db
+    .select()
+    .from(members)
+    .where(and(eq(members.role, 'owner'), eq(members.isActive, true)))
+    .all();
+}
+
+/** Срок одной строкой: «15.12», «15.12 18:00». */
+const dueOf = (date: string | null, time: string | null) =>
+  date ? formatDueDate(date, time) : 'без срока';
+
+/**
+ * Просьбу о переносе решили, отозвали или она стала не нужна: дописать итог в её сообщение и
+ * убрать кнопки [Одобрить] [Отклонить].
+ */
+export function closeDueRequestMessage(ctx: AppContext, m: DueRequestMessage): void {
+  const groupId = Number(ctx.config.GROUP_CHAT_ID);
+  const edit = ctx.telegram?.editMessageText?.bind(ctx.telegram);
+  if (!edit || !groupId) return;
+  const requester = findMember(ctx, m.requesterId)?.displayName ?? 'кто-то';
+  const text = dueRequestClosedText(
+    { id: m.taskId, title: m.title },
+    requester,
+    m.from,
+    m.to,
+    m.reason,
+    m.result,
+  );
+  enqueue(() =>
+    edit(groupId, m.messageId, text, {
+      link_preview_options: { is_disabled: true },
+      reply_markup: new InlineKeyboard().url(
+        OPEN_TASK_BUTTON,
+        taskAppLink(ctx.config.BOT_USERNAME, m.taskId),
+      ),
+    }),
+  );
+}
+
 /** Сообщения в группу уходят по очереди, чтобы порядок событий не путался. */
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -294,7 +418,7 @@ function mentionLine(ctx: AppContext, notice: Notice, assigneeId: number | null)
   for (const [id, flag] of notice.people) {
     if (notice.announce && id === assigneeId) continue;
     const m = findMember(ctx, id);
-    if (m?.isActive && m[flag]) {
+    if (m?.isActive && (notice.always || m[flag])) {
       shown.push(memberMention({ id: m.id, name: m.displayName, username: m.username }));
     }
   }
@@ -327,31 +451,33 @@ function postNotice(ctx: AppContext, change: TaskChange, notice: Notice): boolea
   if (!change.before) {
     // Задачу создали из сообщения группы: бот уже ответил там. В другом топике — объявляем.
     if (origin) return false;
-  } else if (!origin && notice.people.size === 0) {
+  } else if (!origin && notice.people.size === 0 && !notice.buttons && !notice.replyTo) {
     return false;
   }
   const src = origin ? null : sourceOf(ctx, task.id);
   const replyTo =
+    notice.replyTo ??
     origin?.messageId ??
     (src?.messageId && src.chatId === groupId && sameTopic(src.threadId, topic)
       ? src.messageId
       : null);
   const mentions = mentionLine(ctx, notice, task.assigneeId);
   const html = [escapeHtml(notice.text), mentions].filter(Boolean).join('\n');
+  const keyboard = notice.buttons ?? new InlineKeyboard();
   const other = {
     parse_mode: 'HTML',
     link_preview_options: { is_disabled: true },
-    reply_markup: new InlineKeyboard().url(
-      OPEN_TASK_BUTTON,
-      taskAppLink(ctx.config.BOT_USERNAME, task.id),
-    ),
+    reply_markup: keyboard.url(OPEN_TASK_BUTTON, taskAppLink(ctx.config.BOT_USERNAME, task.id)),
     ...(topic !== null && topic !== 1 && { message_thread_id: topic }),
     ...(replyTo && {
       reply_parameters: { message_id: replyTo, allow_sending_without_reply: true },
     }),
     ...(isQuiet(ctx) && { disable_notification: true }),
   };
-  enqueue(() => telegram.sendMessage(groupId, html, other));
+  enqueue(async () => {
+    const sent = (await telegram.sendMessage(groupId, html, other)) as { message_id?: number };
+    if (sent?.message_id) notice.onSent?.(sent.message_id);
+  });
   return true;
 }
 

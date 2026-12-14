@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { can } from '../../../shared/permissions';
 import type { BoardResponse, Me, Priority, Task } from '../../../shared/types';
 import { ApiFailure, api, errorText } from '../api/client';
 import { keys } from '../api/hooks';
@@ -49,6 +50,9 @@ export function TaskForm({
     void askConfirm('Закрыть без сохранения?').then((ok) => ok && onClose());
   });
   useClosingConfirmation(dirty);
+
+  // Назначенный срок меняют постановщик и владелец, остальные просят перенос (решение 14.12).
+  const dueLocked = !!task && !can(me, 'task.due', task);
 
   const directions = board.directions.filter((d) => !d.archivedAt || d.id === task?.directionId);
   const assignees = board.members.filter(
@@ -155,6 +159,7 @@ export function TaskForm({
             <input
               type="date"
               value={dueDate}
+              disabled={dueLocked}
               onChange={(e) => {
                 setDueDate(e.target.value);
                 if (!e.target.value) setDueTime('');
@@ -166,7 +171,7 @@ export function TaskForm({
             <input
               type="time"
               value={dueTime}
-              disabled={!dueDate}
+              disabled={!dueDate || dueLocked}
               title={
                 dueDate ? 'Необязательно: без времени срок до конца дня' : 'Сначала выберите дату'
               }
@@ -182,6 +187,12 @@ export function TaskForm({
             Срочно
           </label>
         </div>
+        {dueLocked && (
+          <p className="muted form-hint">
+            Срок меняет постановщик или владелец. Чтобы сдвинуть его, нажмите «Попросить перенос» в
+            карточке задачи.
+          </p>
+        )}
         {error && <p className="danger">{error}</p>}
         <div className="form-actions">
           <button type="button" className="btn" onClick={onClose}>

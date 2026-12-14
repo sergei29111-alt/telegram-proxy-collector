@@ -51,12 +51,15 @@ export function ReasonDialog({
   title,
   placeholder = 'Что нужно исправить',
   submit = 'Вернуть',
+  optional = false,
   onCancel,
   onSubmit,
 }: {
   title: string;
   placeholder?: string;
   submit?: string;
+  /** Причину можно не писать. */
+  optional?: boolean;
   onCancel: () => void;
   onSubmit: (reason: string) => void;
 }) {
@@ -67,11 +70,11 @@ export function ReasonDialog({
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (text.trim()) onSubmit(text.trim());
+          if (text.trim() || optional) onSubmit(text.trim());
         }}
       >
         <label>
-          Причина
+          {optional ? 'Причина (необязательно)' : 'Причина'}
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -86,7 +89,7 @@ export function ReasonDialog({
           <button type="button" className="btn" onClick={onCancel}>
             Отмена
           </button>
-          <button type="submit" className="btn btn-primary" disabled={!text.trim()}>
+          <button type="submit" className="btn btn-primary" disabled={!optional && !text.trim()}>
             {submit}
           </button>
         </div>

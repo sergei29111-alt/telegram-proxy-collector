@@ -1,5 +1,14 @@
 import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
-import { dueState, formatDue, formatShort, mskDate, mskTime } from '../../../shared/dates';
+import {
+  dueState,
+  formatDue,
+  formatDueDate,
+  formatDuration,
+  formatShort,
+  mskDate,
+  mskTime,
+  workSeconds,
+} from '../../../shared/dates';
 import type { Direction, Member, Task } from '../../../shared/types';
 
 export function Avatar({ member, size = 22 }: { member: Member | undefined; size?: number }) {
@@ -52,6 +61,35 @@ export function Due({ task, today, time }: { task: Task; today: string; time?: s
   if (!task.dueDate) return null;
   const state = dueState(task, today, time);
   return <span className={`due due-${state}`}>{formatDue(task, today, time)}</span>;
+}
+
+/**
+ * Сколько задача в работе: «⏱ 2 ч 15 мин». Пересчитывается при каждой отрисовке — доска
+ * перерисовывается раз в минуту вместе с часами useMskTime.
+ */
+export function WorkTime({ task }: { task: Task }) {
+  if (!task.work || task.status === 'new') return null;
+  const running = task.work.since !== null;
+  const text = formatDuration(workSeconds(task.work, new Date()));
+  return (
+    <span
+      className={`work${running ? ' work-running' : ''}`}
+      title={running ? 'В работе' : task.status === 'done' ? 'Сделано за' : 'В работе (пауза)'}
+    >
+      ⏱ {text}
+    </span>
+  );
+}
+
+/** Значок просьбы о переносе на карточке. */
+export function DueRequestMark({ task }: { task: Task }) {
+  if (!task.dueRequest) return null;
+  const to = formatDueDate(task.dueRequest.date, task.dueRequest.time);
+  return (
+    <span className="due-request-mark" title={`Просят перенести срок на ${to}`}>
+      ⏳ перенос на {to}
+    </span>
+  );
 }
 
 export function Urgent() {

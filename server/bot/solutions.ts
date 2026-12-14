@@ -39,7 +39,7 @@ const hasMedia = (m: Message) =>
   Boolean(m.photo || m.document || m.video || m.audio || m.voice || m.animation || m.video_note);
 
 /** Задача по ответу: на сообщение бота о задаче («Задача #123 …») или на исходное сообщение. */
-function taskByReply(ctx: AppContext, msg: Message, botId: number): number | null {
+export function taskByReply(ctx: AppContext, msg: Message, botId: number): number | null {
   const reply = repliedMessage(msg);
   if (!reply) return null;
   if (reply.from?.id === botId) {

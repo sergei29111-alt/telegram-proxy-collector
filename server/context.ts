@@ -17,6 +17,13 @@ export type AppConfig = Pick<
 /** Отправка сообщений ботом. Подключается после создания бота; в тестах — подделка. */
 export interface TelegramSender {
   sendMessage: (chatId: number, text: string, other?: object) => Promise<unknown>;
+  /** Есть у настоящего бота; в части тестов не нужна. */
+  editMessageText?: (
+    chatId: number,
+    messageId: number,
+    text: string,
+    other?: object,
+  ) => Promise<unknown>;
 }
 
 export interface AppContext {

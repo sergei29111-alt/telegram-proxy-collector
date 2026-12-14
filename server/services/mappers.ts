@@ -28,6 +28,20 @@ export function toTask(r: TaskRow): Task {
           }
         : null,
     recurringId: r.recurringId,
+    work:
+      r.workSeconds > 0 || r.workStartedAt
+        ? { seconds: r.workSeconds, since: r.workStartedAt }
+        : null,
+    dueRequest:
+      r.dueReqDate && r.dueReqAt && r.dueReqBy !== null
+        ? {
+            date: r.dueReqDate,
+            time: r.dueReqTime,
+            reason: r.dueReqReason ?? '',
+            byId: r.dueReqBy,
+            at: r.dueReqAt,
+          }
+        : null,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     doneAt: r.doneAt,

@@ -2,7 +2,7 @@ import { useDraggable } from '@dnd-kit/core';
 import { nextStep } from '../../../shared/board';
 import { can, canMove } from '../../../shared/permissions';
 import type { Direction, Me, Member, Task } from '../../../shared/types';
-import { Avatar, colorVar, Due, Tag, Urgent } from './bits';
+import { Avatar, colorVar, Due, DueRequestMark, Tag, Urgent, WorkTime } from './bits';
 
 export interface CardProps {
   task: Task;
@@ -54,6 +54,8 @@ export function Card(props: CardProps) {
         <Tag direction={direction} />
         <Avatar member={assignee} />
         <Due task={task} today={today} time={props.time} />
+        <WorkTime task={task} />
+        <DueRequestMark task={task} />
         {task.sourceUrl && (
           <a
             className="link"

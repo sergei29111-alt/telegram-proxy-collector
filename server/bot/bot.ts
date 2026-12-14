@@ -7,6 +7,7 @@ import type { AppContext } from '../context.js';
 import { registerAccess } from './access.js';
 import { registerBoard } from './board.js';
 import { registerCommands } from './commands.js';
+import { registerDueRequests } from './due-requests.js';
 import { registerGroupTasks } from './group-tasks.js';
 import { registerLogin } from './login.js';
 import { registerSolutions } from './solutions.js';
@@ -45,6 +46,7 @@ export function createBot(
     registerBoard(bot, ctx.config);
     registerGroupTasks(bot, ctx);
     registerSolutions(bot, ctx);
+    registerDueRequests(bot, ctx);
     registerTaskButtons(bot, ctx);
     registerAccess(bot, ctx);
     registerCommands(bot, ctx);

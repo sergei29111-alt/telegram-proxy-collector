@@ -8,6 +8,9 @@ export type Action =
   | 'task.block'
   | 'task.comment'
   | 'task.delete'
+  | 'task.due'
+  | 'task.due_decide'
+  | 'task.due_request'
   | 'recurring.create'
   | 'recurring.edit'
   | 'admin';
@@ -22,6 +25,7 @@ export type StatusMove =
 interface TaskRef {
   creatorId: number;
   assigneeId?: number | null;
+  dueDate?: string | null;
 }
 
 const isOwner = (a: Actor) => a.role === 'owner';
@@ -39,6 +43,16 @@ export function can(actor: Actor | null | undefined, action: Action, task?: Task
       return canWrite(actor);
     case 'task.delete':
       return isOwner(actor) || (canWrite(actor) && task?.creatorId === actor.id);
+    // Срок (решение владельца 14.12): уже назначенный срок меняют постановщик и владелец,
+    // остальные просят перенос. Поставить срок задаче без срока может любой участник.
+    case 'task.due':
+      return (
+        isOwner(actor) || (canWrite(actor) && (task?.creatorId === actor.id || !task?.dueDate))
+      );
+    case 'task.due_decide':
+      return isOwner(actor) || (canWrite(actor) && task?.creatorId === actor.id);
+    case 'task.due_request':
+      return canWrite(actor) && !!task?.dueDate && !can(actor, 'task.due_decide', task);
     // Регулярные задачи: создают владелец и участники, меняют автор и владелец.
     case 'recurring.create':
       return canWrite(actor);

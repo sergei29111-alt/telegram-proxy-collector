@@ -143,6 +143,18 @@ export const tasks = sqliteTable(
     solutionAt: text('solution_at'),
     // Создана по расписанию (добавлено 10.12). Без внешнего ключа: образец можно удалить.
     recurringId: integer('recurring_id'),
+    // Время в работе (добавлено 14.12): секунды в «В работе» за прошлые отрезки и начало
+    // текущего отрезка. Меняет только changeStatus.
+    workSeconds: integer('work_seconds').notNull().default(0),
+    workStartedAt: text('work_started_at'),
+    // Просьба о переносе срока (добавлено 14.12): одна на задачу, пока её не решили.
+    dueReqDate: text('due_req_date'),
+    dueReqTime: text('due_req_time'),
+    dueReqReason: text('due_req_reason'),
+    dueReqBy: integer('due_req_by'),
+    dueReqAt: text('due_req_at'),
+    /** Сообщение в группе с кнопками [Одобрить] [Отклонить]. */
+    dueReqMessageId: integer('due_req_message_id'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
     doneAt: text('done_at'),

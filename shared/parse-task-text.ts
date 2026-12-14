@@ -263,3 +263,27 @@ export function parseTaskText(text: string, opts: ParseOptions): ParsedTask {
     priority,
   };
 }
+
+export interface ParsedDue {
+  dueDate: string | null;
+  dueTime: string | null;
+  /** Текст без срока — для «#перенос»: причина. */
+  rest: string;
+}
+
+/**
+ * Срок в произвольном тексте: «20.12 15:00 жду поставщика» → 2026-12-20, 15:00, «жду поставщика».
+ * Правила те же, что у задачи; только время — сегодня или завтра.
+ */
+export function parseDueText(text: string, today: string, now?: string): ParsedDue {
+  const due = findDue(text, today);
+  const rest = due ? removeSpans(text, [due.span]) : text;
+  const time = findTime(rest);
+  let dueDate = due?.date ?? null;
+  if (!dueDate && time) dueDate = now && time.time <= now ? addDays(today, 1) : today;
+  const reason = (time ? removeSpans(rest, [time.span]) : rest)
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/^[\s,.;:—–-]+|[\s,;:—–-]+$/gu, '')
+    .trim();
+  return { dueDate, dueTime: time?.time ?? null, rest: reason };
+}

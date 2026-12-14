@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatDateTime, formatDueDate } from '../../../shared/dates';
+import { formatDateTime, formatDueDate, formatDuration, workSeconds } from '../../../shared/dates';
 import { can, canMove } from '../../../shared/permissions';
 import {
   type BoardResponse,
@@ -17,6 +17,7 @@ import { ApiFailure } from '../api/client';
 import { taskApi, useTaskAction, useTaskDetails } from '../api/hooks';
 import { useTelegramBack } from '../tg';
 import { Avatar, colorVar, Due, Tag, Urgent, useLookup, useMskTime } from './bits';
+import { DueRequestBlock, DueRequestDialog } from './DueRequest';
 import { TaskForm } from './TaskForm';
 import { ReasonDialog, useMove } from './useMove';
 
@@ -56,6 +57,7 @@ export function TaskSheet({
   const [editing, setEditing] = useState(false);
   const [blocking, setBlocking] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [askingDue, setAskingDue] = useState(false);
   const [text, setText] = useState('');
 
   // Карточку на доске берём свежей: она обновляется оптимистично раньше, чем журнал.
@@ -101,6 +103,17 @@ export function TaskSheet({
           <dd>{name(task.creatorId)}</dd>
           <dt>Срок</dt>
           <dd>{task.dueDate ? formatDueDate(task.dueDate, task.dueTime) : 'без срока'}</dd>
+          {task.work && (
+            <>
+              <dt>{task.status === 'done' ? 'Сделано за' : 'В работе'}</dt>
+              <dd>
+                ⏱ {formatDuration(workSeconds(task.work, new Date()))}
+                {task.status !== 'done' && !task.work.since && (
+                  <span className="muted"> · пауза</span>
+                )}
+              </dd>
+            </>
+          )}
           <dt>Создана</dt>
           <dd>{formatDateTime(task.createdAt)}</dd>
           {task.sourceUrl && (
@@ -144,6 +157,8 @@ export function TaskSheet({
           </div>
         )}
 
+        <DueRequestBlock task={task} me={me} name={name} />
+
         {writable && (
           <div className="sheet-actions">
             {moves.map((s) => (
@@ -159,6 +174,11 @@ export function TaskSheet({
             <button type="button" className="btn" onClick={() => setEditing(true)}>
               Изменить
             </button>
+            {can(me, 'task.due_request', task) && task.status !== 'done' && !task.dueRequest && (
+              <button type="button" className="btn" onClick={() => setAskingDue(true)}>
+                Попросить перенос
+              </button>
+            )}
             {task.isBlocked ? (
               <button
                 type="button"
@@ -235,7 +255,7 @@ export function TaskSheet({
                 </div>
                 <div>{describeEvent(e, name, (d) => directions.get(d)?.name ?? `#${d}`)}</div>
                 {e.note && e.type !== 'comment' && e.type !== 'blocked' && (
-                  <div className="muted">Причина: {e.note}</div>
+                  <div className="muted">{e.type === 'due' ? e.note : `Причина: ${e.note}`}</div>
                 )}
               </li>
             ))}
@@ -271,6 +291,9 @@ export function TaskSheet({
             onClose={() => setEditing(false)}
             onSaved={() => setEditing(false)}
           />
+        )}
+        {askingDue && (
+          <DueRequestDialog task={task} today={board.today} onClose={() => setAskingDue(false)} />
         )}
         {blocking && (
           <ReasonDialog

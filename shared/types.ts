@@ -82,9 +82,29 @@ export const SOLUTION_LABEL: Record<SolutionKind, string> = {
 
 /** Начало служебных заметок о закреплении: такие комментарии закрепить нельзя. */
 export const PIN_NOTE_PREFIX = '📌 ';
+/** Начало служебных заметок о просьбе перенести срок (добавлено 14.12). */
+export const DUE_NOTE_PREFIX = '⏳ ';
 
 export function canPinNote(note: string | null): note is string {
-  return !!note && !note.startsWith(PIN_NOTE_PREFIX);
+  return !!note && !note.startsWith(PIN_NOTE_PREFIX) && !note.startsWith(DUE_NOTE_PREFIX);
+}
+
+/** Время в работе (добавлено 14.12): считается только в статусе «В работе». */
+export interface TaskWork {
+  /** Секунды в «В работе» за прошлые отрезки. */
+  seconds: number;
+  /** Начало текущего отрезка; null — сейчас задача не в работе. */
+  since: string | null;
+}
+
+/** Просьба перенести срок (добавлено 14.12). Решают постановщик или владелец. */
+export interface DueRequest {
+  date: string;
+  /** 'HH:MM' по Москве; null — до конца дня. */
+  time: string | null;
+  reason: string;
+  byId: number;
+  at: string;
 }
 
 /** Закреплённое решение задачи. */
@@ -115,6 +135,10 @@ export interface Task {
   solution: TaskSolution | null;
   /** Создана по расписанию из регулярной задачи (добавлено 10.12). */
   recurringId: number | null;
+  /** null — задачу ещё не брали в работу. */
+  work: TaskWork | null;
+  /** Просьба перенести срок, которую ещё не решили. */
+  dueRequest: DueRequest | null;
   createdAt: string;
   updatedAt: string;
   doneAt: string | null;

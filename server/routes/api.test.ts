@@ -54,6 +54,45 @@ describe('API', () => {
     expect(v.body.version).toBe(r.body.version);
   });
 
+  it('перенос срока: просьба исполнителя, решение постановщика, отзыв', async () => {
+    const t = (
+      await call(ALICE, 'POST', '/api/tasks', {
+        ...newTask,
+        assigneeId: BOB,
+        dueDate: '2099-01-05',
+      })
+    ).body;
+    const direct = await call(BOB, 'PATCH', `/api/tasks/${t.id}`, {
+      expectedVersion: t.version,
+      dueDate: '2099-01-10',
+    });
+    expect(direct.status).toBe(403);
+    const bad = await call(BOB, 'POST', `/api/tasks/${t.id}/due-request`, {
+      dueDate: '2099-01-10',
+    });
+    expect(bad.body.error).toMatchObject({ code: 'VALIDATION', message: 'Укажите причину' });
+    const asked = await call(BOB, 'POST', `/api/tasks/${t.id}/due-request`, {
+      dueDate: '2099-01-10',
+      reason: 'Ждём фото',
+    });
+    expect(asked.body.dueRequest).toMatchObject({ date: '2099-01-10', time: null, byId: BOB });
+    const denied = await call(BOB, 'POST', `/api/tasks/${t.id}/due-request/decision`, {
+      approve: true,
+    });
+    expect(denied.status).toBe(403);
+    const ok = await call(ALICE, 'POST', `/api/tasks/${t.id}/due-request/decision`, {
+      approve: true,
+    });
+    expect(ok.body).toMatchObject({ dueDate: '2099-01-10', dueRequest: null });
+
+    await call(BOB, 'POST', `/api/tasks/${t.id}/due-request`, {
+      dueDate: '2099-01-12',
+      reason: 'Ещё ждём',
+    });
+    const canceled = await call(BOB, 'DELETE', `/api/tasks/${t.id}/due-request`, {});
+    expect(canceled.body.dueRequest).toBeNull();
+  });
+
   it('наблюдатель ничего не меняет', async () => {
     const t = (await call(ALICE, 'POST', '/api/tasks', newTask)).body;
     const tries = [

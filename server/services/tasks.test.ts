@@ -76,9 +76,9 @@ describe('сервис задач', () => {
 
   it('время срока: пишется в журнал, без даты не хранится', () => {
     const { ctx, t } = setup();
-    const a = updateTask(ctx, bob, t.id, { expectedVersion: 1, dueTime: '15:00' });
+    const a = updateTask(ctx, alice, t.id, { expectedVersion: 1, dueTime: '15:00' });
     expect(a).toMatchObject({ dueDate: '2026-12-05', dueTime: '15:00', version: 2 });
-    const b = updateTask(ctx, bob, t.id, { expectedVersion: 2, dueDate: null });
+    const b = updateTask(ctx, alice, t.id, { expectedVersion: 2, dueDate: null });
     expect(b).toMatchObject({ dueDate: null, dueTime: null });
     const c = createTask(ctx, alice, { ...input, dueDate: null, dueTime: '10:00' });
     expect(c.dueTime).toBeNull();

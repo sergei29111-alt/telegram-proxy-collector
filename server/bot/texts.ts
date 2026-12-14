@@ -228,6 +228,8 @@ export function statusChangedText(
   to: Status,
   note: string | null,
   solution?: SolutionNote,
+  /** Сколько задача была в работе: «1 д 3 ч». Только для закрытия. */
+  worked?: string | null,
 ): string {
   const taken = from === 'new' && to === 'in_progress';
   const head = taken
@@ -242,10 +244,80 @@ export function statusChangedText(
     !taken && to !== 'done' && `Статус: ${STATUS_LABEL[from]} → ${STATUS_LABEL[to]}`,
     note && `Причина: ${note}`,
     solutionLine(solution),
+    to === 'done' && worked && `⏱ В работе: ${worked}`,
     `От: ${by}`,
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+// ── Перенос срока (добавлено 14.12) ──
+
+export const DUE_APPROVE_BUTTON = '✅ Одобрить';
+export const DUE_REJECT_BUTTON = '❌ Отклонить';
+
+const dueRequestLines = (t: TaskRef, by: string, from: string, to: string, reason: string) => [
+  `⏳ Просьба перенести срок — задача #${t.id}: ${t.title}`,
+  `Срок: ${from} → ${to}`,
+  reason && `Причина: ${clip(reason)}`,
+  `От: ${by}`,
+];
+
+/** Просьба о переносе: в «Задачник» с кнопками для постановщика или владельца. */
+export function dueRequestText(
+  t: TaskRef,
+  by: string,
+  from: string,
+  to: string,
+  reason: string,
+): string {
+  return dueRequestLines(t, by, from, to, reason).filter(Boolean).join('\n');
+}
+
+/** То же сообщение, когда просьбу решили или она стала не нужна: без кнопок, с итогом. */
+export function dueRequestClosedText(
+  t: TaskRef,
+  by: string,
+  from: string,
+  to: string,
+  reason: string,
+  result: string,
+): string {
+  return [...dueRequestLines(t, by, from, to, reason).filter(Boolean), '', result].join('\n');
+}
+
+export function dueDecidedText(
+  t: TaskRef,
+  by: string,
+  approved: boolean,
+  from: string,
+  to: string,
+  note: string | null,
+): string {
+  return (
+    approved
+      ? [`✅ Перенос срока одобрен — задача #${t.id}: ${t.title}`, `Срок: ${from} → ${to}`]
+      : [
+          `❌ Перенос срока отклонён — задача #${t.id}: ${t.title}`,
+          `Срок остаётся: ${from}`,
+          note && `Причина: ${note}`,
+        ]
+  )
+    .concat(`От: ${by}`)
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** Подсказка к «#перенос». */
+export function dueRequestHintText(): string {
+  return [
+    'Ответьте на сообщение задачи: #перенос 20.12 причина. Можно со временем: #перенос 20.12 15:00 причина.',
+    'Можно указать номер задачи: #перенос #123 20.12 причина',
+  ].join('\n');
+}
+
+export function dueRequestSentText(t: TaskRef, to: string): string {
+  return `⏳ Просьба перенести срок задачи #${t.id} на ${to} отправлена постановщику`;
 }
 
 export interface ChangeEventView {

@@ -153,3 +153,35 @@ export function inTimeRange(time: string, from: string, to: string): boolean {
 export function weekdayOf(date: string): number {
   return new Date(`${date}T00:00:00Z`).getUTCDay();
 }
+
+// ── Время в работе (добавлено 14.12) ──
+
+/** Секунды в работе к моменту `now`: прошлые отрезки и текущий, если задача сейчас в работе. */
+export function workSeconds(
+  work: { seconds: number; since: string | null } | null,
+  now: Date,
+): number {
+  if (!work) return 0;
+  const current = work.since ? Math.max(0, (now.getTime() - Date.parse(work.since)) / 1000) : 0;
+  return Math.floor(work.seconds + current);
+}
+
+/** Секунды между двумя ISO-моментами, не меньше нуля. */
+export function secondsBetween(from: string, to: string): number {
+  return Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
+}
+
+/** «<1 мин», «15 мин», «2 ч», «2 ч 05 мин», «3 д», «3 д 4 ч». */
+export function formatDuration(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 1) return '<1 мин';
+  if (minutes < 60) return `${minutes} мин`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    const m = minutes % 60;
+    return m ? `${hours} ч ${String(m).padStart(2, '0')} мин` : `${hours} ч`;
+  }
+  const days = Math.floor(hours / 24);
+  const h = hours % 24;
+  return h ? `${days} д ${h} ч` : `${days} д`;
+}

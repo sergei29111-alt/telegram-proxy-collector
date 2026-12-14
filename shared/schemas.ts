@@ -62,6 +62,22 @@ export const StatusInput = z.object({
 });
 export type StatusInput = z.infer<typeof StatusInput>;
 
+// Просьба перенести срок (добавлено 14.12).
+export const DueRequestInput = z.object({
+  dueDate: z
+    .string({ error: 'Укажите новый срок' })
+    .refine(isDateString, 'Срок — дата в формате ГГГГ-ММ-ДД'),
+  dueTime: dueTime.default(null),
+  reason,
+});
+export type DueRequestInput = z.infer<typeof DueRequestInput>;
+
+export const DueDecisionInput = z.object({
+  approve: z.boolean({ error: 'Одобрить или отклонить?' }),
+  note: z.string().trim().max(500, 'Причина — не длиннее 500 символов').optional(),
+});
+export type DueDecisionInput = z.infer<typeof DueDecisionInput>;
+
 export const BlockInput = z.object({ reason });
 export type BlockInput = z.infer<typeof BlockInput>;
 

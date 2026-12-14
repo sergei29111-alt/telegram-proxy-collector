@@ -5,9 +5,11 @@ import {
   compareDue,
   dueState,
   formatDue,
+  formatDuration,
   isDateString,
   plural,
   todayMsk,
+  workSeconds,
 } from './dates.js';
 import { can, canMove, returnNeedsNote, statusMove } from './permissions.js';
 import type { Actor, Role, Status, Task } from './types.js';
@@ -31,6 +33,8 @@ function task(p: Partial<Task> = {}): Task {
     sourceUrl: null,
     solution: null,
     recurringId: null,
+    work: null,
+    dueRequest: null,
     createdAt: `2026-12-01T10:00:${String(seq % 60).padStart(2, '0')}.000Z`,
     updatedAt: '2026-12-01T10:00:00.000Z',
     doneAt: null,
@@ -97,6 +101,20 @@ describe('dates', () => {
     ]);
   });
 
+  it('время в работе', () => {
+    expect(formatDuration(0)).toBe('<1 мин');
+    expect(formatDuration(59)).toBe('<1 мин');
+    expect(formatDuration(15 * 60)).toBe('15 мин');
+    expect(formatDuration(2 * 3600)).toBe('2 ч');
+    expect(formatDuration(2 * 3600 + 5 * 60)).toBe('2 ч 05 мин');
+    expect(formatDuration(3 * 86400)).toBe('3 д');
+    expect(formatDuration(3 * 86400 + 4 * 3600 + 59 * 60)).toBe('3 д 4 ч');
+    const now = new Date('2026-12-14T10:00:00Z');
+    expect(workSeconds(null, now)).toBe(0);
+    expect(workSeconds({ seconds: 600, since: null }, now)).toBe(600);
+    expect(workSeconds({ seconds: 600, since: '2026-12-14T09:00:00.000Z' }, now)).toBe(4200);
+  });
+
   it('даты и склонения', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
@@ -135,6 +153,25 @@ describe('permissions', () => {
       expect(can(A(role), action as never, own), `${action} ${role}`).toBe(ok);
     }
     expect(can(null, 'board.view')).toBe(false);
+  });
+
+  it('срок (решение владельца 14.12): назначенный меняют постановщик и владелец, остальные просят', () => {
+    const due = { ...own, dueDate: '2026-12-15' };
+    expect(can(A('owner', 99), 'task.due', due)).toBe(true);
+    expect(can(A('member', 10), 'task.due', due)).toBe(true);
+    expect(can(A('member', 20), 'task.due', due)).toBe(false);
+    expect(can(A('member', 20), 'task.due', { ...due, dueDate: null })).toBe(true);
+    expect(can(A('viewer', 10), 'task.due', { ...due, dueDate: null })).toBe(false);
+
+    expect(can(A('member', 20), 'task.due_request', due)).toBe(true);
+    expect(can(A('member', 30), 'task.due_request', due)).toBe(true);
+    expect(can(A('member', 10), 'task.due_request', due)).toBe(false);
+    expect(can(A('member', 20), 'task.due_request', { ...due, dueDate: null })).toBe(false);
+    expect(can(A('viewer', 20), 'task.due_request', due)).toBe(false);
+
+    expect(can(A('owner', 99), 'task.due_decide', due)).toBe(true);
+    expect(can(A('member', 10), 'task.due_decide', due)).toBe(true);
+    expect(can(A('member', 20), 'task.due_decide', due)).toBe(false);
   });
 
   it('удаление: владелец и постановщик', () => {

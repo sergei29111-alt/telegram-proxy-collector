@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type ParseOptions, parseTaskText, TITLE_MAX } from './parse-task-text.js';
+import { type ParseOptions, parseDueText, parseTaskText, TITLE_MAX } from './parse-task-text.js';
 
 const DASHA = 11;
 const KOSTYA = 12;
@@ -208,6 +208,33 @@ describe('разбор текста задачи', () => {
     });
     it('пустой текст', () => {
       expect(parse('   ')).toMatchObject({ title: '', details: '', dueDate: null });
+    });
+  });
+});
+
+describe('parseDueText — срок для #перенос', () => {
+  const today = '2026-12-14';
+  it('дата, время и причина', () => {
+    expect(parseDueText('20.12 15:00 поставщик задерживает фото', today)).toEqual({
+      dueDate: '2026-12-20',
+      dueTime: '15:00',
+      rest: 'поставщик задерживает фото',
+    });
+    expect(parseDueText('на пятницу — ждём ответ клиента', today)).toEqual({
+      dueDate: '2026-12-18',
+      dueTime: null,
+      rest: 'ждём ответ клиента',
+    });
+    expect(parseDueText('до 5 января, праздники', today)).toMatchObject({
+      dueDate: '2027-01-05',
+      rest: 'праздники',
+    });
+  });
+  it('без даты', () => {
+    expect(parseDueText('не успеваю', today)).toEqual({
+      dueDate: null,
+      dueTime: null,
+      rest: 'не успеваю',
     });
   });
 });
