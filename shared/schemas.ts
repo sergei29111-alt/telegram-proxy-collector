@@ -166,8 +166,20 @@ export const SettingsPatch = z
     evening_time: time,
     quiet_hours: z.object({ from: time, to: time }),
     done_visible_days: z.number().int().min(1).max(60),
+    presence_visible_to_all: z.boolean(),
   })
   .partial()
+  .strict();
+
+/** Отметка открытой доски: сколько секунд человек ничего не делал (добавлено 14.12). */
+export const PresencePing = z
+  .object({
+    idleSec: z
+      .number()
+      .int()
+      .min(0)
+      .max(366 * 24 * 60 * 60),
+  })
   .strict();
 
 export const ArchiveQuery = z.object({

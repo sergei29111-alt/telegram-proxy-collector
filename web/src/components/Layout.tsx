@@ -5,6 +5,7 @@ import type { Me } from '../../../shared/types';
 import { api } from '../api/client';
 import { keys } from '../api/hooks';
 import { isMiniApp, useTelegramBack } from '../tg';
+import { WhoIsHere } from './WhoIsHere';
 
 export function Layout({
   me,
@@ -38,6 +39,7 @@ export function Layout({
         <h1>
           <Link href="/">Задачи команды</Link>
         </h1>
+        <WhoIsHere />
         {extra}
         <nav className="nav">
           {nav('/', 'Доска')}

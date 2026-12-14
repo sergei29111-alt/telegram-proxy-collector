@@ -9,7 +9,9 @@ import {
   mskTime,
   workSeconds,
 } from '../../../shared/dates';
+import { presenceLabel } from '../../../shared/presence';
 import type { Direction, Member, Task } from '../../../shared/types';
+import { usePresence } from '../presence';
 
 export function Avatar({ member, size = 22 }: { member: Member | undefined; size?: number }) {
   const style = { width: size, height: size, fontSize: size * 0.45 };
@@ -26,9 +28,21 @@ export function Avatar({ member, size = 22 }: { member: Member | undefined; size
       </span>
     );
   }
+  return <MemberAvatar member={member} style={style} />;
+}
+
+/** Аватар участника; зелёная точка — сейчас на доске (себе точку не показываем). */
+function MemberAvatar({ member, style }: { member: Member; style: CSSProperties }) {
+  const presence = usePresence();
+  const entry = presence?.entries.get(member.id);
+  const dot = !!entry?.online && member.id !== presence?.selfId;
+  const title = entry
+    ? `${member.displayName} — ${presenceLabel(entry, new Date())}`
+    : member.displayName;
   return (
-    <span className="av" style={style} title={member.displayName}>
+    <span className="av" style={style} title={title}>
       {member.initials}
+      {dot && <span className="av-dot" />}
     </span>
   );
 }

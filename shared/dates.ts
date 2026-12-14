@@ -154,6 +154,23 @@ export function weekdayOf(date: string): number {
   return new Date(`${date}T00:00:00Z`).getUTCDay();
 }
 
+/**
+ * «был(а) …» по последнему действию на доске (добавлено 14.12): «только что», «15 мин назад»,
+ * «сегодня в 10:15», «вчера в 18:40», «12.12 в 09:05». null — «ещё не заходил(а)».
+ */
+export function formatLastSeen(iso: string | null, now: Date): string {
+  if (!iso) return 'ещё не заходил(а)';
+  const minutes = Math.floor((now.getTime() - Date.parse(iso)) / 60_000);
+  if (minutes < 1) return 'был(а) только что';
+  if (minutes < 60) return `был(а) ${minutes} мин назад`;
+  const day = mskDate(iso);
+  const today = todayMsk(now);
+  const at = mskTime(new Date(iso));
+  if (day === today) return `был(а) сегодня в ${at}`;
+  if (day === addDays(today, -1)) return `был(а) вчера в ${at}`;
+  return `был(а) ${formatShort(day)} в ${at}`;
+}
+
 // ── Время в работе (добавлено 14.12) ──
 
 /** Секунды в работе к моменту `now`: прошлые отрезки и текущий, если задача сейчас в работе. */

@@ -1,6 +1,7 @@
 // Общие зависимости сервера, бота и планировщика.
 import type { Config } from './config.js';
 import type { Db, DbHandle } from './db/client.js';
+import { PresenceStore } from './services/presence.js';
 import { BoardVersion } from './services/version.js';
 
 export type AppConfig = Pick<
@@ -31,6 +32,8 @@ export interface AppContext {
   sqlite: DbHandle['sqlite'];
   config: AppConfig;
   version: BoardVersion;
+  /** Кто сейчас на доске (добавлено 14.12). */
+  presence: PresenceStore;
   now: () => Date;
   telegram?: TelegramSender;
 }
@@ -45,6 +48,7 @@ export function createContext(
     sqlite: handle.sqlite,
     config,
     version: opts.version ?? new BoardVersion(),
+    presence: new PresenceStore(),
     now: opts.now ?? (() => new Date()),
   };
 }

@@ -1,13 +1,14 @@
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { ArchiveQuery, MePatch } from '../../shared/schemas.js';
+import { ArchiveQuery, MePatch, PresencePing } from '../../shared/schemas.js';
 import type { Me, NotifySettings } from '../../shared/types.js';
-import { me, requireMember } from '../auth/plugin.js';
+import { bearer, me, requireMember } from '../auth/plugin.js';
 import type { AppContext } from '../context.js';
 import { type MemberRow, members } from '../db/schema.js';
 import { parse } from '../errors.js';
 import { getArchive, getBoard } from '../services/board.js';
 import { NOTIFY_COLUMN, notifySettingsOf } from '../services/notify.js';
+import { getPresence, pingPresence } from '../services/presence.js';
 
 export function toMe(m: MemberRow, botUsername: string): Me {
   return {
@@ -51,4 +52,13 @@ export async function boardRoutes(app: FastifyInstance, { ctx }: { ctx: AppConte
   // Опрос раз в 5 секунд не засоряет лог.
   app.get('/api/version', { logLevel: 'warn' }, async () => ({ version: ctx.version.get() }));
   app.get('/api/archive', async (req) => getArchive(ctx, parse(ArchiveQuery, req.query)));
+
+  // Открытая доска отмечается раз в 20 секунд и получает, кто сейчас на доске (добавлено 14.12).
+  // Mini App ходит с токеном в заголовке, браузер — с cookie.
+  app.post('/api/presence', { logLevel: 'warn' }, async (req) => {
+    const { idleSec } = parse(PresencePing, req.body);
+    const m = me(req);
+    pingPresence(ctx, m.id, bearer(req) ? 'miniapp' : 'web', idleSec);
+    return getPresence(ctx, m);
+  });
 }

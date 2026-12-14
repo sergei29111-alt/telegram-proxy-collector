@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Route, Switch, useLocation } from 'wouter';
-import type { Me } from '../../shared/types';
+import type { BoardResponse, Me } from '../../shared/types';
 import { ApiFailure } from './api/client';
 import { useBoard, useMe, useVersionPolling } from './api/hooks';
 import { Archive } from './pages/Archive';
@@ -9,6 +9,7 @@ import { Login } from './pages/Login';
 import { NoAccess } from './pages/NoAccess';
 import { Recurring } from './pages/Recurring';
 import { Settings } from './pages/Settings';
+import { PresenceProvider } from './presence';
 import { isMiniApp, startTaskId } from './tg';
 
 // Ссылка t.me/<бот>?startapp=task_<id> открывает карточку один раз, при запуске.
@@ -53,6 +54,14 @@ function SignedIn({ me }: { me: Me }) {
     );
   }
   const data = board.data;
+  return (
+    <PresenceProvider selfId={me.id} members={data.members}>
+      <Routes me={me} data={data} />
+    </PresenceProvider>
+  );
+}
+
+function Routes({ me, data }: { me: Me; data: BoardResponse }) {
   return (
     <Switch>
       <Route path="/archive">

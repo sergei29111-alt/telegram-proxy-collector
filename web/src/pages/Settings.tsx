@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatDateTime } from '../../../shared/dates';
 import { can } from '../../../shared/permissions';
+import { presenceLabel } from '../../../shared/presence';
 import {
   type BoardResponse,
   type Direction,
@@ -12,9 +13,10 @@ import {
   type Role,
 } from '../../../shared/types';
 import { api } from '../api/client';
-import { useAccessRequests, useAdminAction } from '../api/hooks';
-import { colorVar } from '../components/bits';
+import { useAccessRequests, useAdminAction, useSettings } from '../api/hooks';
+import { Avatar, colorVar } from '../components/bits';
 import { Layout } from '../components/Layout';
+import { usePresence } from '../presence';
 
 export function Settings({ me, board }: { me: Me; board: BoardResponse }) {
   const owner = can(me, 'admin');
@@ -124,6 +126,7 @@ function Members({ me, members }: { me: Me; members: Member[] }) {
   return (
     <section className="panel">
       <h3>Участники</h3>
+      <PresenceSwitch />
       <div className="table">
         {members.map((m) => (
           <MemberRow
@@ -177,6 +180,31 @@ function Members({ me, members }: { me: Me; members: Member[] }) {
   );
 }
 
+/** Кто сейчас на доске: только владельцу или всей команде (добавлено 14.12). */
+function PresenceSwitch() {
+  const settings = useSettings(true);
+  const save = useAdminAction((v: boolean) =>
+    api('/api/settings', 'PATCH', { presence_visible_to_all: v }),
+  );
+  return (
+    <>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={settings.data?.presence_visible_to_all ?? false}
+          disabled={!settings.data || save.isPending}
+          onChange={(e) => save.mutate(e.target.checked)}
+        />
+        Показывать всей команде, кто сейчас на доске
+      </label>
+      <p className="muted small">
+        Зелёная точка у аватара — доска открыта в браузере или в Telegram, и человек что-то делал на
+        ней в последние 5 минут. Выключено — это видите только вы.
+      </p>
+    </>
+  );
+}
+
 function MemberRow({
   member: m,
   self,
@@ -188,9 +216,11 @@ function MemberRow({
 }) {
   const [name, setName] = useState(m.displayName);
   const [initials, setInitials] = useState(m.initials);
+  const presence = usePresence();
+  const entry = presence?.entries.get(m.id);
   return (
     <div className={`row${m.isActive ? '' : ' row-off'}`}>
-      <span className="av">{m.initials}</span>
+      <Avatar member={m} />
       <input
         className="grow"
         value={name}
@@ -212,6 +242,11 @@ function MemberRow({
         aria-label="Инициалы"
       />
       <span className="muted small">{m.username ? `@${m.username}` : `ID ${m.id}`}</span>
+      {presence && m.isActive && (
+        <span className={`small ${entry?.online ? 'presence-on' : 'muted'}`}>
+          {self ? 'это вы' : presenceLabel(entry, new Date())}
+        </span>
+      )}
       <select
         value={m.role}
         disabled={self}
