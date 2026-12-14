@@ -33,7 +33,12 @@ export function createBot(
     },
   });
 
-  bot.api.config.use(autoRetry({ maxRetryAttempts: 3, maxDelaySeconds: 60 }));
+  // Сетевые ошибки не повторяем: по умолчанию auto-retry повторяет их бесконечно, и одна
+  // зависшая отправка держит планировщик (protect: true) и очередь сообщений в группу.
+  // Плановые рассылки сами повторятся через минуту, long polling перезапускает grammY.
+  bot.api.config.use(
+    autoRetry({ maxRetryAttempts: 3, maxDelaySeconds: 60, rethrowHttpErrors: true }),
+  );
 
   if (ctx) {
     registerLogin(bot, ctx);
