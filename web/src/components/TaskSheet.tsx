@@ -16,7 +16,8 @@ import {
 import { ApiFailure } from '../api/client';
 import { taskApi, useTaskAction, useTaskDetails } from '../api/hooks';
 import { useTelegramBack } from '../tg';
-import { Avatar, colorVar, Due, Tag, Urgent, useLookup, useMskTime } from './bits';
+import { Attachments } from './Attachments';
+import { Avatar, colorVar, Due, Linkify, Tag, Urgent, useLookup, useMskTime } from './bits';
 import { DueRequestBlock, DueRequestDialog } from './DueRequest';
 import { TaskForm } from './TaskForm';
 import { ReasonDialog, useMove } from './useMove';
@@ -148,7 +149,11 @@ export function TaskSheet({
                 </button>
               )}
             </div>
-            {task.solution.text && <div className="solution-text">{task.solution.text}</div>}
+            {task.solution.text && (
+              <div className="solution-text">
+                <Linkify text={task.solution.text} />
+              </div>
+            )}
             {task.solution.url && (
               <a className="link" href={task.solution.url} target="_blank" rel="noreferrer">
                 Открыть сообщение в Telegram
@@ -156,6 +161,14 @@ export function TaskSheet({
             )}
           </div>
         )}
+
+        <Attachments
+          taskId={id}
+          items={details.data?.attachments ?? []}
+          members={members}
+          name={name}
+          writable={writable}
+        />
 
         <DueRequestBlock task={task} me={me} name={name} />
 

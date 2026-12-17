@@ -163,6 +163,9 @@ export const taskApi = {
   decideDue: (id: number, v: { approve: boolean; note?: string }) =>
     api<Task>(`/api/tasks/${id}/due-request/decision`, 'POST', v),
   cancelDue: (id: number) => api<Task>(`/api/tasks/${id}/due-request`, 'DELETE'),
+  // Прикреплённые сообщения (добавлено 17.12).
+  detach: (id: number, v: { attachmentId: number }) =>
+    api<Task>(`/api/tasks/${id}/attachments/${v.attachmentId}`, 'DELETE'),
 };
 
 export function useArchive(q: string, direction: number | null) {

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
 import { createSession } from '../auth/sessions.js';
 import type { AppContext } from '../context.js';
+import { attachMessage } from '../services/tasks.js';
 import { ALICE, BOB, OWNER, testContext, VIEWER } from '../test-utils.js';
 
 let ctx: AppContext;
@@ -185,6 +186,33 @@ describe('API', () => {
       kind: 'solution',
     });
     expect(pinService.body.error.message).toBe('Закрепить можно только комментарий этой задачи');
+  });
+
+  it('прикреплённые сообщения: в окне задачи и на доске, открепить', async () => {
+    const t = (await call(ALICE, 'POST', '/api/tasks', newTask)).body;
+    attachMessage(ctx, { id: BOB, role: 'member' }, t.id, {
+      source: { chatId: -1001234567890, threadId: null, messageId: 77 },
+      authorId: BOB,
+      authorName: 'Борис',
+      text: 'Решение: https://docs.example/1',
+      media: null,
+      sentAt: '2026-12-17T07:05:00.000Z',
+    });
+    const board = await call(VIEWER, 'GET', '/api/board');
+    expect(board.body.tasks[0].attachmentCount).toBe(1);
+    const got = await call(VIEWER, 'GET', `/api/tasks/${t.id}`);
+    expect(got.body.attachments).toEqual([
+      expect.objectContaining({ id: 1, url: 'https://t.me/c/1234567890/77', authorName: 'Борис' }),
+    ]);
+    const denied = await call(VIEWER, 'DELETE', `/api/tasks/${t.id}/attachments/1`, {});
+    expect(denied.status).toBe(403);
+    const ok = await call(ALICE, 'DELETE', `/api/tasks/${t.id}/attachments/1`, {});
+    expect(ok.body.attachmentCount).toBe(0);
+    const again = await call(ALICE, 'DELETE', `/api/tasks/${t.id}/attachments/1`, {});
+    expect(again).toMatchObject({
+      status: 404,
+      body: { error: { message: 'Сообщение уже откреплено' } },
+    });
   });
 
   it('регулярные задачи: создать, изменить, удалить; ошибки по-русски', async () => {

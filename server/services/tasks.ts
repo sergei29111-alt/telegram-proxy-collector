@@ -1,7 +1,7 @@
 // Единственное место, где меняются задачи. Изменение, запись в журнал и рост версии доски —
 // в одной транзакции (правило из CLAUDE.md).
 import { and, asc, eq, isNull } from 'drizzle-orm';
-import { formatDueDate, secondsBetween, todayMsk } from '../../shared/dates.js';
+import { formatDateTime, formatDueDate, secondsBetween, todayMsk } from '../../shared/dates.js';
 import { can, canMove, moveDeniedMessage, returnNeedsNote } from '../../shared/permissions.js';
 import type {
   CreateTaskInput,
@@ -12,6 +12,7 @@ import type {
 } from '../../shared/schemas.js';
 import {
   type Actor,
+  ATTACH_NOTE_PREFIX,
   canPinNote,
   DUE_NOTE_PREFIX,
   PIN_NOTE_PREFIX,
@@ -23,9 +24,16 @@ import {
 } from '../../shared/types.js';
 import type { AppContext } from '../context.js';
 import type { Db } from '../db/client.js';
-import { directions, members, type TaskRow, taskEvents, tasks } from '../db/schema.js';
+import {
+  directions,
+  members,
+  type TaskRow,
+  taskAttachments,
+  taskEvents,
+  tasks,
+} from '../db/schema.js';
 import { ApiError, forbidden, notFound } from '../errors.js';
-import { toEvent, toTask } from './mappers.js';
+import { toAttachment, toEvent, toTask } from './mappers.js';
 import {
   type ChangeEvent,
   type ChangeExtra,
@@ -504,6 +512,115 @@ export function pinComment(
   });
 }
 
+/** Сообщение из Telegram, которое прикрепляют к задаче (добавлено 17.12). */
+export interface AttachInput {
+  /** Где сообщение лежит в Telegram; null — ссылки нет (переслали боту из группы). */
+  source: Source | null;
+  authorId: number | null;
+  authorName: string;
+  text: string;
+  media: string | null;
+  /** Когда сообщение написали, ISO. */
+  sentAt: string;
+}
+
+export interface AttachResult {
+  task: Task;
+  /** Это сообщение уже было прикреплено к задаче: ничего не изменилось. */
+  duplicate: boolean;
+}
+
+/** Длина текста сообщения в Telegram. */
+const ATTACH_TEXT_MAX = 4096;
+
+const attachedWho = (a: { authorName: string; sentAt: string }) =>
+  `${a.authorName}, ${formatDateTime(a.sentAt)}`;
+
+/**
+ * Прикрепить сообщение к задаче. Без сообщения в «Задачнике»: в группе бот отвечает прямо под
+ * сообщением, а пересылку боту видит тот, кто пересылал.
+ */
+export function attachMessage(
+  ctx: AppContext,
+  actor: Actor,
+  id: number,
+  input: AttachInput,
+): AttachResult {
+  if (!can(actor, 'task.comment')) throw forbidden('Наблюдатель не может прикреплять сообщения');
+  const at = ctx.now().toISOString();
+  const src = input.source;
+  const result = ctx.db.transaction((tx) => {
+    const old = loadTask(tx, id);
+    if (src) {
+      const same = tx
+        .select({ id: taskAttachments.id })
+        .from(taskAttachments)
+        .where(
+          and(
+            eq(taskAttachments.taskId, id),
+            eq(taskAttachments.chatId, src.chatId),
+            eq(taskAttachments.messageId, src.messageId),
+          ),
+        )
+        .get();
+      if (same) return { ...unchanged(old), duplicate: true };
+    }
+    tx.insert(taskAttachments)
+      .values({
+        taskId: id,
+        chatId: src?.chatId ?? null,
+        threadId: src?.threadId ?? null,
+        messageId: src?.messageId ?? null,
+        authorId: input.authorId,
+        authorName: input.authorName.slice(0, 200) || 'Без имени',
+        text: input.text.slice(0, ATTACH_TEXT_MAX),
+        media: input.media?.slice(0, 300) ?? null,
+        sentAt: input.sentAt,
+        addedBy: actor.id,
+        addedAt: at,
+      })
+      .run();
+    writeEvents(tx, id, actor.id, at, [
+      {
+        type: 'comment',
+        note: `${ATTACH_NOTE_PREFIX}Прикреплено сообщение: ${attachedWho(input)}`,
+      },
+    ]);
+    const row = save(tx, old, { attachmentCount: old.attachmentCount + 1 }, at);
+    return { ...changed(row, old), duplicate: false };
+  });
+  return { task: finish(ctx, actor, result), duplicate: result.duplicate };
+}
+
+/** Открепить сообщение. Само сообщение в Telegram остаётся. */
+export function detachMessage(
+  ctx: AppContext,
+  actor: Actor,
+  id: number,
+  attachmentId: number,
+): Task {
+  requireWrite(actor);
+  const at = ctx.now().toISOString();
+  const result = ctx.db.transaction((tx) => {
+    const old = loadTask(tx, id);
+    const item = tx
+      .select()
+      .from(taskAttachments)
+      .where(and(eq(taskAttachments.id, attachmentId), eq(taskAttachments.taskId, id)))
+      .get();
+    if (!item) throw notFound('Сообщение уже откреплено');
+    tx.delete(taskAttachments).where(eq(taskAttachments.id, attachmentId)).run();
+    writeEvents(tx, id, actor.id, at, [
+      { type: 'comment', note: `${ATTACH_NOTE_PREFIX}Откреплено сообщение: ${attachedWho(item)}` },
+    ]);
+    return changed(
+      save(tx, old, { attachmentCount: Math.max(0, old.attachmentCount - 1) }, at),
+      old,
+    );
+  });
+  return finish(ctx, actor, result);
+}
+
 export function deleteTask(ctx: AppContext, actor: Actor, id: number): void {
   const at = ctx.now().toISOString();
   const result = ctx.db.transaction((tx) => {
@@ -688,5 +805,15 @@ export function getTaskDetails(ctx: AppContext, id: number): TaskDetails {
     .where(eq(taskEvents.taskId, id))
     .orderBy(asc(taskEvents.id))
     .all();
-  return { task: toTask(row), events: events.map(toEvent) };
+  const attachments = ctx.db
+    .select()
+    .from(taskAttachments)
+    .where(eq(taskAttachments.taskId, id))
+    .orderBy(asc(taskAttachments.sentAt), asc(taskAttachments.id))
+    .all();
+  return {
+    task: toTask(row),
+    events: events.map(toEvent),
+    attachments: attachments.map(toAttachment),
+  };
 }

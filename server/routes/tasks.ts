@@ -22,6 +22,7 @@ import {
   createTask,
   decideDue,
   deleteTask,
+  detachMessage,
   getTaskDetails,
   pinComment,
   requestDue,
@@ -31,6 +32,7 @@ import {
 
 const Params = z.object({ id: z.coerce.number().int().positive() });
 const taskId = (params: unknown) => parse(Params, params).id;
+const AttachmentParams = Params.extend({ attachmentId: z.coerce.number().int().positive() });
 
 export async function taskRoutes(app: FastifyInstance, { ctx }: { ctx: AppContext }) {
   app.addHook('preHandler', requireMember(ctx));
@@ -84,6 +86,12 @@ export async function taskRoutes(app: FastifyInstance, { ctx }: { ctx: AppContex
   app.delete('/api/tasks/:id/due-request', async (req) =>
     cancelDueRequest(ctx, me(req), taskId(req.params)),
   );
+
+  // Открепить прикреплённое сообщение (добавлено 17.12). Прикрепляют из Telegram.
+  app.delete('/api/tasks/:id/attachments/:attachmentId', async (req) => {
+    const { id, attachmentId } = parse(AttachmentParams, req.params);
+    return detachMessage(ctx, me(req), id, attachmentId);
+  });
 
   app.delete('/api/tasks/:id', async (req) => {
     deleteTask(ctx, me(req), taskId(req.params));

@@ -7,6 +7,7 @@ import {
   integer,
   sqliteTable,
   text,
+  uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
 const bool = (name: string) => integer(name, { mode: 'boolean' });
@@ -155,6 +156,8 @@ export const tasks = sqliteTable(
     dueReqAt: text('due_req_at'),
     /** Сообщение в группе с кнопками [Одобрить] [Отклонить]. */
     dueReqMessageId: integer('due_req_message_id'),
+    /** Сколько сообщений прикреплено (добавлено 17.12). Меняют только attachMessage/detachMessage. */
+    attachmentCount: integer('attachment_count').notNull().default(0),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
     doneAt: text('done_at'),
@@ -208,6 +211,38 @@ export const recurringTasks = sqliteTable(
     check('recurring_priority', sql`${t.priority} IN ('normal','urgent')`),
   ],
 );
+// Прикреплённые сообщения (добавлено 17.12): из группы ответом «#123» или пересланные боту.
+// Хранится текст и подпись к файлу, сам файл остаётся в Telegram.
+export const taskAttachments = sqliteTable(
+  'task_attachments',
+  {
+    id: integer('id').primaryKey(),
+    taskId: integer('task_id')
+      .notNull()
+      .references(() => tasks.id),
+    /** Сообщение в Telegram для ссылки; у пересланного боту сообщения из группы ссылки нет. */
+    chatId: integer('chat_id'),
+    threadId: integer('thread_id'),
+    messageId: integer('message_id'),
+    /** Telegram ID автора, если он известен; участник доски — тот же ID. */
+    authorId: integer('author_id'),
+    authorName: text('author_name').notNull(),
+    text: text('text').notNull().default(''),
+    /** Что ещё было в сообщении: «Фото», «Файл: прайс.xlsx». */
+    media: text('media'),
+    /** Когда сообщение написали. */
+    sentAt: text('sent_at').notNull(),
+    addedBy: integer('added_by')
+      .notNull()
+      .references(() => members.id),
+    addedAt: text('added_at').notNull(),
+  },
+  (t) => [
+    index('task_attachments_task').on(t.taskId, t.id),
+    uniqueIndex('task_attachments_message').on(t.taskId, t.chatId, t.messageId),
+  ],
+);
+
 export const taskEvents = sqliteTable(
   'task_events',
   {
@@ -260,3 +295,4 @@ export type MemberRow = typeof members.$inferSelect;
 export type TaskRow = typeof tasks.$inferSelect;
 export type DirectionRow = typeof directions.$inferSelect;
 export type RecurringRow = typeof recurringTasks.$inferSelect;
+export type AttachmentRow = typeof taskAttachments.$inferSelect;

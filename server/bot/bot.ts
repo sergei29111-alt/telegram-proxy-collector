@@ -5,9 +5,11 @@ import { HttpsProxyAgent } from 'https-proxy-agent';
 import type { Config } from '../config.js';
 import type { AppContext } from '../context.js';
 import { registerAccess } from './access.js';
+import { registerAttachments } from './attachments.js';
 import { registerBoard } from './board.js';
 import { registerCommands } from './commands.js';
 import { registerDueRequests } from './due-requests.js';
+import { registerForwards } from './forwards.js';
 import { registerGroupTasks } from './group-tasks.js';
 import { registerLogin } from './login.js';
 import { registerSolutions } from './solutions.js';
@@ -47,9 +49,11 @@ export function createBot(
     registerGroupTasks(bot, ctx);
     registerSolutions(bot, ctx);
     registerDueRequests(bot, ctx);
+    registerAttachments(bot, ctx);
     registerTaskButtons(bot, ctx);
     registerAccess(bot, ctx);
     registerCommands(bot, ctx);
+    registerForwards(bot, ctx);
   } else {
     // Без базы (ручной запуск заданий) бот только отвечает, что работает.
     bot.command('start', (c) => c.reply(startReply()));

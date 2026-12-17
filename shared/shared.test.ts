@@ -35,6 +35,7 @@ function task(p: Partial<Task> = {}): Task {
     recurringId: null,
     work: null,
     dueRequest: null,
+    attachmentCount: 0,
     createdAt: `2026-12-01T10:00:${String(seq % 60).padStart(2, '0')}.000Z`,
     updatedAt: '2026-12-01T10:00:00.000Z',
     doneAt: null,

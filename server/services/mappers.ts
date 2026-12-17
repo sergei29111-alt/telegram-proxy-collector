@@ -1,6 +1,6 @@
-import type { Direction, Member, Task, TaskEvent } from '../../shared/types.js';
+import type { Direction, Member, Task, TaskAttachment, TaskEvent } from '../../shared/types.js';
 import { messageLink } from '../bot/links.js';
-import type { DirectionRow, MemberRow, TaskRow, taskEvents } from '../db/schema.js';
+import type { AttachmentRow, DirectionRow, MemberRow, TaskRow, taskEvents } from '../db/schema.js';
 
 export function toTask(r: TaskRow): Task {
   return {
@@ -42,6 +42,7 @@ export function toTask(r: TaskRow): Task {
             at: r.dueReqAt,
           }
         : null,
+    attachmentCount: r.attachmentCount,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     doneAt: r.doneAt,
@@ -82,5 +83,19 @@ export function toEvent(r: typeof taskEvents.$inferSelect): TaskEvent {
     fromValue: r.fromValue,
     toValue: r.toValue,
     note: r.note,
+  };
+}
+
+export function toAttachment(r: AttachmentRow): TaskAttachment {
+  return {
+    id: r.id,
+    url: messageLink(r.chatId, r.threadId, r.messageId),
+    authorId: r.authorId,
+    authorName: r.authorName,
+    text: r.text,
+    media: r.media,
+    sentAt: r.sentAt,
+    addedBy: r.addedBy,
+    addedAt: r.addedAt,
   };
 }

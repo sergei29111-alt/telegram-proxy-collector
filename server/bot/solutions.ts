@@ -1,5 +1,6 @@
 // «Решение» и «Выполнено» из группы: ответ на сообщение задачи с #решение или #выполнено
 // закрепляет это сообщение в задаче. «Выполнено» вдобавок двигает задачу по статусам.
+// «#решение #123» ответом на другое сообщение закрепляет то сообщение (добавлено 17.12).
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { type Bot, InlineKeyboard } from 'grammy';
 import type { Message } from 'grammy/types';
@@ -11,6 +12,7 @@ import { ApiError } from '../errors.js';
 import { notifyTopic, sameTopic } from '../services/notify.js';
 import { findMember } from '../services/task-info.js';
 import { attachSolution, getTaskDetails } from '../services/tasks.js';
+import { messageContent } from './attachments.js';
 import {
   type GroupTaskOptions,
   repliedMessage,
@@ -35,7 +37,7 @@ export function solutionTrigger(text: string): { kind: SolutionKind; length: num
   return { kind: m[1].toLowerCase() === 'решение' ? 'solution' : 'done', length: m[0].length };
 }
 
-const hasMedia = (m: Message) =>
+export const hasMedia = (m: Message) =>
   Boolean(m.photo || m.document || m.video || m.audio || m.voice || m.animation || m.video_note);
 
 /** Задача по ответу: на сообщение бота о задаче («Задача #123 …») или на исходное сообщение. */
@@ -85,7 +87,20 @@ export function registerSolutions(bot: Bot, ctx: AppContext, opts: GroupTaskOpti
     body = body.trim();
 
     const taskId = explicit?.[1] ? Number(explicit[1]) : taskByReply(ctx, msg, c.me.id);
-    if (taskId === null || (!body && !hasMedia(msg))) {
+    // «#решение #123» без текста ответом на чужое сообщение (добавлено 17.12): решение уже
+    // есть в чате — закрепляется само это сообщение со ссылкой на него.
+    let source: Message = msg;
+    if (taskId !== null && explicit && !body && !hasMedia(msg)) {
+      const reply = repliedMessage(msg);
+      if (reply && reply.from?.id !== c.me.id && taskByReply(ctx, msg, c.me.id) !== taskId) {
+        const content = messageContent(reply);
+        if (content.text || content.media) {
+          source = reply;
+          body = content.text;
+        }
+      }
+    }
+    if (taskId === null || (!body && !hasMedia(source))) {
       await serviceReply(c, msg, solutionHintText(), ttl);
       return;
     }
@@ -101,7 +116,7 @@ export function registerSolutions(bot: Bot, ctx: AppContext, opts: GroupTaskOpti
       result = attachSolution(ctx, member, taskId, {
         kind: trigger.kind,
         text: body,
-        source: { chatId: msg.chat.id, threadId: topicOf(msg), messageId: msg.message_id },
+        source: { chatId: msg.chat.id, threadId: topicOf(msg), messageId: source.message_id },
       });
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;

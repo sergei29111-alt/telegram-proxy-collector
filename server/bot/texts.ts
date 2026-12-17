@@ -1,5 +1,5 @@
 // Тексты бота собираются чистыми функциями (правило из CLAUDE.md).
-import { formatDueDate } from '../../shared/dates.js';
+import { formatDueDate, plural } from '../../shared/dates.js';
 import {
   type EventType,
   SOLUTION_LABEL,
@@ -421,9 +421,50 @@ export function solutionHintText(): string {
   return [
     'Ответьте на сообщение задачи и напишите #решение или #выполнено с текстом, файлом или ссылкой.',
     'Можно указать номер задачи: #решение #123 текст',
+    'Решение уже есть в чате — ответьте на него: #решение #123',
   ].join('\n');
 }
 
 export function taskNotFoundText(id: number): string {
   return `Задачи #${id} нет на доске`;
 }
+
+// ── Прикреплённые сообщения (добавлено 17.12) ──
+
+const messagesWord = (n: number) => plural(n, ['сообщение', 'сообщения', 'сообщений']);
+
+export function attachedText(t: { id: number; title: string }, count: number): string {
+  const what =
+    count === 1 ? 'Сообщение прикреплено' : `Прикреплено ${count} ${messagesWord(count)}`;
+  return `📎 ${what} к задаче #${t.id}: ${t.title}`;
+}
+
+export function attachDuplicateText(id: number): string {
+  return `Это сообщение уже прикреплено к задаче #${id}`;
+}
+
+export function attachHintText(): string {
+  return [
+    'Чтобы прикрепить сообщение к задаче, ответьте на него номером задачи: #123',
+    'Или перешлите сообщение боту в личку.',
+  ].join('\n');
+}
+
+export const ATTACH_EMPTY_TEXT = 'В этом сообщении нечего прикрепить';
+export const ATTACH_DENIED_TEXT = 'Прикреплять сообщения могут участники доски';
+
+/** Личка: переслали сообщения, а задачу не назвали. */
+export function attachAskText(count: number, hasChoices: boolean): string {
+  const what = count === 1 ? 'пересланное сообщение' : `${count} ${messagesWord(count)}`;
+  return [
+    `К какой задаче прикрепить ${what}?`,
+    hasChoices ? 'Выберите или напишите номер задачи: 123' : 'Напишите номер задачи: 123',
+  ].join('\n');
+}
+
+/** Личка: назвали задачу, а пересланных сообщений нет. */
+export function attachWaitText(t: { id: number; title: string }): string {
+  return `Перешлите сюда сообщения — прикреплю их к задаче #${t.id}: ${t.title}`;
+}
+
+export const ATTACH_STALE_TEXT = 'Пересланные сообщения устарели — перешлите их ещё раз';

@@ -84,9 +84,13 @@ export const SOLUTION_LABEL: Record<SolutionKind, string> = {
 export const PIN_NOTE_PREFIX = '📌 ';
 /** Начало служебных заметок о просьбе перенести срок (добавлено 14.12). */
 export const DUE_NOTE_PREFIX = '⏳ ';
+/** Начало служебных заметок о прикреплённых сообщениях (добавлено 17.12). */
+export const ATTACH_NOTE_PREFIX = '📎 ';
+
+const SERVICE_NOTE_PREFIXES = [PIN_NOTE_PREFIX, DUE_NOTE_PREFIX, ATTACH_NOTE_PREFIX];
 
 export function canPinNote(note: string | null): note is string {
-  return !!note && !note.startsWith(PIN_NOTE_PREFIX) && !note.startsWith(DUE_NOTE_PREFIX);
+  return !!note && !SERVICE_NOTE_PREFIXES.some((p) => note.startsWith(p));
 }
 
 /** Время в работе (добавлено 14.12): считается только в статусе «В работе». */
@@ -117,6 +121,23 @@ export interface TaskSolution {
   at: string;
 }
 
+/** Сообщение из Telegram, прикреплённое к задаче (добавлено 17.12). */
+export interface TaskAttachment {
+  id: number;
+  /** Ссылка на сообщение; у пересланного боту сообщения из группы — null. */
+  url: string | null;
+  /** Telegram ID автора, если известен: у участника доски совпадает с его ID. */
+  authorId: number | null;
+  authorName: string;
+  text: string;
+  /** Что ещё было в сообщении: «Фото», «Файл: прайс.xlsx». */
+  media: string | null;
+  /** Когда сообщение написали. */
+  sentAt: string;
+  addedBy: number;
+  addedAt: string;
+}
+
 export interface Task {
   id: number;
   title: string;
@@ -139,6 +160,8 @@ export interface Task {
   work: TaskWork | null;
   /** Просьба перенести срок, которую ещё не решили. */
   dueRequest: DueRequest | null;
+  /** Сколько сообщений прикреплено. */
+  attachmentCount: number;
   createdAt: string;
   updatedAt: string;
   doneAt: string | null;
@@ -242,6 +265,8 @@ export interface PresenceResponse {
 export interface TaskDetails {
   task: Task;
   events: TaskEvent[];
+  /** Прикреплённые сообщения по времени написания. */
+  attachments: TaskAttachment[];
 }
 
 export interface ArchiveResponse {

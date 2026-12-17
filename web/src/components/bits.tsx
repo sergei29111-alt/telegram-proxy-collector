@@ -106,6 +106,37 @@ export function DueRequestMark({ task }: { task: Task }) {
   );
 }
 
+/** Значок прикреплённых сообщений на карточке (добавлено 17.12). */
+export function AttachmentMark({ task }: { task: Task }) {
+  if (task.attachmentCount === 0) return null;
+  return (
+    <span className="attach-mark" title="Прикреплённые сообщения из Telegram">
+      📎 {task.attachmentCount}
+    </span>
+  );
+}
+
+const URL_RE = /(https?:\/\/[^\s<>"«»]+[^\s<>"«».,;:!?)\]])/g;
+
+/** Текст с кликабельными ссылками. */
+export function Linkify({ text }: { text: string }) {
+  const parts = text.split(URL_RE);
+  return (
+    <>
+      {parts.map((part, i) =>
+        i % 2 === 1 ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: части текста не переставляются
+          <a key={i} className="link" href={part} target="_blank" rel="noreferrer">
+            {part}
+          </a>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
 export function Urgent() {
   return <span className="urgent">Срочно</span>;
 }
